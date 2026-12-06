@@ -37,7 +37,6 @@ function build(ctx: TemplateContext): Scene {
     const phase = rng() * 50;
     const tilt = (rng() - 0.5) * colH * 0.05;
 
-    // A layer boundary: gently folded, tilted, and unique to its depth.
     const boundary = (y: number, k: number): Vec2[] => {
         const pts: Vec2[] = [];
         const steps = 22;
@@ -60,7 +59,6 @@ function build(ctx: TemplateContext): Scene {
         const lower = boundary(y + h, i + 1);
         const fill = b.count === 0 ? adjustLightness(palette.bg, palette.variant === 'dark' ? 0.06 : -0.06) : colorOf(b.lead);
         strokes.push(poly(`layer-${i}`, [...upper, ...[...lower].reverse()], fill));
-        // Sediment lines inside thick layers.
         const seams = Math.min(5, Math.floor(h / (colH * 0.014)));
         for (let s = 1; s <= seams; s++) {
             const yy = y + (h * s) / (seams + 1);
@@ -77,12 +75,10 @@ function build(ctx: TemplateContext): Scene {
         y += h;
     });
 
-    // Casing: the tube the core was pulled in.
     const edge = Math.max(1, width * 0.0016);
     strokes.push(rect('case-l', colX - edge, top - colH * 0.012, edge, colH * 1.024, withAlpha(palette.fg, 0.7)));
     strokes.push(rect('case-r', colX + colW, top - colH * 0.012, edge, colH * 1.024, withAlpha(palette.fg, 0.7)));
 
-    // Call-outs on the right: the surface, the thickest layer, bedrock.
     const noteX = colX + colW + width * 0.03;
     const note = (yy: number, head: string, body: string) => {
         strokes.push(line(`lead-${Math.round(yy)}`, [{ x: colX + colW + width * 0.006, y: yy }, { x: noteX - width * 0.006, y: yy }], palette.fgMuted, Math.max(0.6, width * 0.001)));
@@ -95,7 +91,6 @@ function build(ctx: TemplateContext): Scene {
     }
     note(bottom - colH * 0.004, 'BEDROCK', monthYear(signals.firstCommitMs));
 
-    // Title block.
     const title = titleOf(ctx).toUpperCase();
     const titleSize = Math.min(width * 0.1, ((width - margin * 2) / Math.max(5, title.length)) * 2.1);
     texts.push(text(title, margin, margin + titleSize * 0.82, { font: fontStack(TITLE_FONT), size: titleSize, weight: 600, color: palette.fg, spacing: titleSize * 0.02 }));
@@ -103,7 +98,6 @@ function build(ctx: TemplateContext): Scene {
         font: fontStack(MONO_FONT), size: width * 0.0152, weight: 500, color: palette.fgMuted, spacing: width * 0.0022,
     }));
 
-    // Legend: who the colours are.
     const legendY = height - margin;
     let lx = margin;
     signals.rankedAuthors.slice(0, 5).forEach((a, i) => {

@@ -19,7 +19,6 @@ export type FontMood = 'cinematic' | 'prestige' | 'modern' | 'expressive' | 'mon
 export interface FontDef {
     /** Canonical family name as used in CSS `font-family`. */
     family: string;
-    /** Full fallback stack. */
     stack: string;
     weights: number[];
     mood: FontMood;
@@ -30,28 +29,23 @@ export interface FontDef {
 const G = (spec: string) => `https://fonts.googleapis.com/css2?family=${spec}&display=swap`;
 
 export const FONTS: Record<string, FontDef> = {
-    // Cinematic / condensed display
     Anton: { family: 'Anton', stack: `'Anton', 'Oswald', Impact, sans-serif`, weights: [400], mood: 'cinematic', href: G('Anton') },
     Oswald: { family: 'Oswald', stack: `'Oswald', 'Barlow Condensed', sans-serif`, weights: [400, 500, 600, 700], mood: 'cinematic', href: G('Oswald:wght@400;500;600;700') },
     BebasNeue: { family: 'Bebas Neue', stack: `'Bebas Neue', 'Oswald', sans-serif`, weights: [400], mood: 'cinematic', href: G('Bebas+Neue') },
     ArchivoBlack: { family: 'Archivo Black', stack: `'Archivo Black', 'Arial Black', sans-serif`, weights: [400], mood: 'cinematic', href: G('Archivo+Black') },
     BarlowCondensed: { family: 'Barlow Condensed', stack: `'Barlow Condensed', 'Oswald', sans-serif`, weights: [400, 500, 600, 700], mood: 'cinematic', href: G('Barlow+Condensed:wght@400;500;600;700') },
 
-    // Prestige / editorial serif
     PlayfairDisplay: { family: 'Playfair Display', stack: `'Playfair Display', Georgia, serif`, weights: [400, 700, 800, 900], mood: 'prestige', href: G('Playfair+Display:wght@400;700;800;900') },
     Fraunces: { family: 'Fraunces', stack: `'Fraunces', Georgia, serif`, weights: [400, 600, 700, 900], mood: 'prestige', href: G('Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900') },
     Cormorant: { family: 'Cormorant Garamond', stack: `'Cormorant Garamond', Garamond, serif`, weights: [400, 500, 600, 700], mood: 'prestige', href: G('Cormorant+Garamond:wght@400;500;600;700') },
 
-    // Modern / minimal sans
     Inter: { family: 'Inter', stack: `'Inter', system-ui, sans-serif`, weights: [400, 500, 600, 700, 800, 900], mood: 'modern', href: G('Inter:wght@400;500;600;700;800;900') },
     SpaceGrotesk: { family: 'Space Grotesk', stack: `'Space Grotesk', 'Inter', sans-serif`, weights: [400, 500, 600, 700], mood: 'modern', href: G('Space+Grotesk:wght@400;500;600;700') },
     DMSans: { family: 'DM Sans', stack: `'DM Sans', 'Inter', sans-serif`, weights: [400, 500, 700], mood: 'modern', href: G('DM+Sans:wght@400;500;700') },
 
-    // Expressive / display
     Unbounded: { family: 'Unbounded', stack: `'Unbounded', 'Space Grotesk', sans-serif`, weights: [400, 600, 700, 800], mood: 'expressive', href: G('Unbounded:wght@400;600;700;800') },
     Syne: { family: 'Syne', stack: `'Syne', 'Space Grotesk', sans-serif`, weights: [400, 600, 700, 800], mood: 'expressive', href: G('Syne:wght@400;600;700;800') },
 
-    // Mono (tracklists, billing blocks, captions)
     JetBrainsMono: { family: 'JetBrains Mono', stack: `'JetBrains Mono', 'SFMono-Regular', monospace`, weights: [400, 500, 600], mood: 'mono', href: G('JetBrains+Mono:wght@400;500;600') },
     SpaceMono: { family: 'Space Mono', stack: `'Space Mono', 'JetBrains Mono', monospace`, weights: [400, 700], mood: 'mono', href: G('Space+Mono:wght@400;700') },
 };
@@ -64,7 +58,6 @@ export const FONT_BUCKETS: Record<FontMood, string[]> = {
     mono: ['JetBrainsMono', 'SpaceMono'],
 };
 
-/** Resolve a font key to its CSS stack (falls back to a system sans). */
 export function fontStack(key: string): string {
     return FONTS[key]?.stack ?? `system-ui, sans-serif`;
 }

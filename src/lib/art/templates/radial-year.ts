@@ -58,7 +58,6 @@ function build(ctx: TemplateContext): Scene {
     const ringGap = years > 1 ? usable / years : usable * 0.0;
     const baseR = years > 1 ? innerR + ringGap * 0.5 : innerR + usable * 0.62;
 
-    // Author -> categorical index for dominant-author coloring.
     const authorIndex = new Map<string, number>();
     signals.rankedAuthors.forEach((a, i) => authorIndex.set(a.name, i));
     const authorCount = Math.max(1, signals.authorCount);
@@ -68,7 +67,6 @@ function build(ctx: TemplateContext): Scene {
         return baseR + ring * ringGap;
     };
 
-    // ---- Year guide rings + tiny year labels at the top of each ring ----------
     if (years > 1) {
         for (let i = 0; i < years; i++) {
             const yr = signals.firstYear + i;
@@ -92,7 +90,6 @@ function build(ctx: TemplateContext): Scene {
         }
     }
 
-    // ---- One node per commit at its polar position ---------------------------
     const baseRadius = Math.max(2.2, Math.min(width, height) / 220);
     const colorByAuthor = encoding.hue !== 'time';
     // For short repos (< ~1 year) the year-fraction angle would bunch every
@@ -144,7 +141,6 @@ function build(ctx: TemplateContext): Scene {
         });
     }
 
-    // ---- Record-label title in the eye of the spiral -------------------------
     const labelTitle = (options.title || options.repoName || 'repository').toString().toUpperCase();
     // Sized to fit inside the eye, so the name never runs into the first ring.
     const shown = truncateMiddle(labelTitle, 18);
@@ -158,7 +154,6 @@ function build(ctx: TemplateContext): Scene {
         color: palette.accent, align: 'middle', spacing: width * 0.006,
     }));
 
-    // ---- Caption: date range + headline stats, bottom-center -----------------
     const range = signals.timeSpanMs > 0
         ? `${formatDate(signals.firstCommitMs)} TO ${formatDate(signals.lastCommitMs)}`.toUpperCase()
         : (signals.firstYear ? `${signals.firstYear}` : '');
@@ -209,7 +204,6 @@ function clamp(n: number, lo: number, hi: number): number {
     return n < lo ? lo : n > hi ? hi : n;
 }
 
-/** Shorten a label keeping head + tail, for the small record-label center. */
 function truncateMiddle(s: string, max: number): string {
     if (s.length <= max) return s;
     const head = Math.ceil((max - 1) / 2);

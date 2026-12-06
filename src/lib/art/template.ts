@@ -30,13 +30,10 @@ export type TemplateGroup = 'cinematic' | 'music' | 'generative' | 'data';
 export interface PosterOptions {
     title: string;
     subtitle: string;
-    /** Repo display name (for captions / billing). */
     repoName: string;
     showWatermark: boolean;
     showSignature: boolean;
-    /** Nudge colors toward CMYK-safe gamut. */
     printSafe: boolean;
-    /** A formatted date string for the signature line. */
     dateLabel: string;
 }
 

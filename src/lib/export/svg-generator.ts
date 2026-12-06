@@ -28,7 +28,6 @@ const DEFAULT_COLORS: ThemeColors = {
     highlightHigh: '#524f67',
 };
 
-// Layout constants
 const NODE_RADIUS = 10;
 const NODE_RADIUS_MERGE = 13;
 const LANE_WIDTH = 120;
@@ -53,39 +52,27 @@ export interface SVGExportLayout {
 export interface SVGExportOptions {
     /** Include branch labels at top */
     includeLabels?: boolean;
-    /** Include lane guide lines */
     includeLanes?: boolean;
-    /** Background style */
     background?: BackgroundStyle | 'solid' | 'transparent';
-    /** Custom background color (only for solid) */
     backgroundColor?: string;
-    /** Theme colors for export */
     themeColors?: ThemeColors;
-    /** Scale factor for high-DPI export */
     scale?:1 | 2 | 4;
     /** Custom title for poster mode */
     title?: string;
     /** Include timeline ruler on the side */
     includeTimeline?: boolean;
-    /** Export size preset */
     exportSize?: ExportSize;
     /** Bleed margin in inches (for print presets) */
     bleedInches?: number;
-    /** Render crop marks for print */
     includeCropMarks?: boolean;
-    /** Render safe-area guides for trimming */
     includeSafeArea?: boolean;
     /** Safe-area margin in inches */
     safeAreaInches?: number;
-    /** Layout mode used for the export */
     layoutMode?: LayoutMode;
     /** Layout dimensions to match the canvas */
     layout?: SVGExportLayout;
 }
 
-/**
- * Generate a true vector SVG from the graph data.
- */
 export function generateVectorSVG(
     graph: RepoGraph,
     nodes: PositionedNode[],
@@ -151,7 +138,6 @@ export function generateVectorSVG(
         nodeRowMap.set(node.id, index);
     });
 
-    // Calculate node position
     const getNodePos = (node: PositionedNode) => {
         const rowIndex = nodeRowMap.get(node.id) ?? 0;
 
@@ -272,11 +258,9 @@ export function generateVectorSVG(
     const widthAttr = preset ? `${preset.width + bleedTotal}in` : `${width}`;
     const heightAttr = preset ? `${preset.height + bleedTotal}in` : `${height}`;
 
-    // Create SVG
     const svgParts: string[] = [];
     svgParts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${widthAttr}" height="${heightAttr}" viewBox="0 0 ${contentWidth} ${contentHeight}">`);
 
-    // Crop marks for print presets
     if (preset && includeCropMarks) {
         const markLength = 20;
         const offset = bleedInches > 0 ? bleedInches * 72 : 9; // 72px per inch in SVG units
@@ -284,22 +268,17 @@ export function generateVectorSVG(
         const maxY = contentHeight;
 
         svgParts.push(`  <g class="crop-marks" stroke="${hexToRgba(colors.highlightMed, 0.4)}" stroke-width="1" fill="none">`);
-        // Top-left
         svgParts.push(`    <line x1="${offset}" y1="${offset}" x2="${offset + markLength}" y2="${offset}" />`);
         svgParts.push(`    <line x1="${offset}" y1="${offset}" x2="${offset}" y2="${offset + markLength}" />`);
-        // Top-right
         svgParts.push(`    <line x1="${maxX - offset - markLength}" y1="${offset}" x2="${maxX - offset}" y2="${offset}" />`);
         svgParts.push(`    <line x1="${maxX - offset}" y1="${offset}" x2="${maxX - offset}" y2="${offset + markLength}" />`);
-        // Bottom-left
         svgParts.push(`    <line x1="${offset}" y1="${maxY - offset}" x2="${offset + markLength}" y2="${maxY - offset}" />`);
         svgParts.push(`    <line x1="${offset}" y1="${maxY - offset - markLength}" x2="${offset}" y2="${maxY - offset}" />`);
-        // Bottom-right
         svgParts.push(`    <line x1="${maxX - offset - markLength}" y1="${maxY - offset}" x2="${maxX - offset}" y2="${maxY - offset}" />`);
         svgParts.push(`    <line x1="${maxX - offset}" y1="${maxY - offset - markLength}" x2="${maxX - offset}" y2="${maxY - offset}" />`);
         svgParts.push(`  </g>`);
     }
 
-    // Safe area guide
     if (preset && includeSafeArea) {
         const inset = (bleedInches + safeAreaInches) * 72;
         const guideX = inset;
@@ -313,7 +292,6 @@ export function generateVectorSVG(
     }
 
 
-    // Definitions for export art direction.
     svgParts.push(`  <defs>`);
     svgParts.push(`    <radialGradient id="exportAmbientA" cx="18%" cy="14%" r="70%">`);
     svgParts.push(`      <stop offset="0%" stop-color="${hexToRgba(colors.foam, 0.2)}"/>`);
@@ -356,7 +334,6 @@ export function generateVectorSVG(
     svgParts.push(`    </style>`);
     svgParts.push(`  </defs>`);
 
-    // Background
     if (normalizedBackground.type === 'solid') {
         svgParts.push(`  <rect width="100%" height="100%" fill="${resolvedBackground.color}"/>`);
     } else if (normalizedBackground.type === 'gradient') {
@@ -372,7 +349,6 @@ export function generateVectorSVG(
         svgParts.push(`  <rect x="18" y="18" width="${Math.max(contentWidth - 36, 1)}" height="${Math.max(contentHeight - 36, 1)}" rx="18" fill="none" stroke="${hexToRgba(colors.text, 0.13)}" stroke-width="1"/>`);
     }
 
-    // Lane lines
     if (includeLanes && layoutMode !== 'radial') {
         svgParts.push(`    <!-- Lane guide lines -->`);
         const maxLane = Math.max(...nodes.map(n => n.lane), 0);
@@ -389,7 +365,6 @@ export function generateVectorSVG(
         svgParts.push(`    </g>`);
     }
 
-    // Branch labels
     if (includeLabels && graph) {
         svgParts.push(`    <!-- Branch labels -->`);
         svgParts.push(`    <g class="branch-labels">`);
@@ -415,7 +390,6 @@ export function generateVectorSVG(
         svgParts.push(`    </g>`);
     }
 
-    // Title (poster mode)
     if (title) {
         svgParts.push(`    <!-- Title -->`);
         svgParts.push(`    <g class="title">`);
@@ -423,13 +397,11 @@ export function generateVectorSVG(
         svgParts.push(`    </g>`);
     }
 
-    // Timeline ruler (poster mode)
     if (includeTimeline && layoutMode === 'vertical') {
         svgParts.push(`    <!-- Timeline ruler -->`);
         svgParts.push(`    <g class="timeline">`);
         svgParts.push(`      <line x1="${60 + offsetX}" y1="${layout.paddingTop + offsetY}" x2="${60 + offsetX}" y2="${bounds.maxY + offsetY}" stroke="${hexToRgba(colors.highlightMed, 0.4)}" stroke-width="1"/>`);
         
-        // Add tick marks for dates
         if (nodes.length > 0) {
             const authoredTimes = nodes
                 .map((node) => node.commit.authoredAt)
@@ -459,7 +431,6 @@ export function generateVectorSVG(
         svgParts.push(`    </g>`);
     }
 
-    // Edges
     svgParts.push(`    <!-- Edges -->`);
     svgParts.push(`    <g class="edges" fill="none" stroke-linecap="round" stroke-linejoin="round">`);
     for (const edge of edges) {
@@ -481,7 +452,6 @@ export function generateVectorSVG(
             const midX = (fromX + toX) / 2;
             pathD = `M ${fromX} ${fromY} C ${midX} ${fromY}, ${midX} ${toY}, ${toX} ${toY}`;
         } else if (layoutMode !== 'radial' && Math.abs(from.x - to.x) > 1) {
-            // Bezier curve for cross-lane edges
             const fromX = from.x + offsetX;
             const fromY = from.y + offsetY;
             const toX = to.x + offsetX;
@@ -489,7 +459,6 @@ export function generateVectorSVG(
             const midY = (fromY + toY) / 2;
             pathD = `M ${fromX} ${fromY} C ${fromX} ${midY}, ${toX} ${midY}, ${toX} ${toY}`;
         } else {
-            // Straight line for same-lane edges
             pathD = `M ${from.x + offsetX} ${from.y + offsetY} L ${to.x + offsetX} ${to.y + offsetY}`;
         }
 
@@ -498,7 +467,6 @@ export function generateVectorSVG(
     }
     svgParts.push(`    </g>`);
 
-    // Nodes
     svgParts.push(`    <!-- Nodes -->`);
     svgParts.push(`    <g class="nodes">`);
     for (const node of nodes) {
@@ -513,7 +481,6 @@ export function generateVectorSVG(
         svgParts.push(`      <circle cx="${cx}" cy="${cy}" r="${radius * 2.3}" fill="${hexToRgba(color, 0.16)}"/>`);
 
         if (isRoot) {
-            // Diamond for root commits
             const points = [
                 `${cx},${cy - radius}`,
                 `${cx + radius},${cy}`,
@@ -522,7 +489,6 @@ export function generateVectorSVG(
             ].join(' ');
             svgParts.push(`      <polygon points="${points}" fill="${color}" stroke="${hexToRgba(colors.base, 0.92)}" stroke-width="3" data-sha="${node.id.slice(0, 7)}" data-type="root"/>`);
         } else if (isMerge) {
-            // Hexagon for merge commits
             const points: string[] = [];
             for (let i = 0; i < 6; i++) {
                 const angle = (Math.PI / 3) * i - Math.PI / 6;
@@ -532,25 +498,19 @@ export function generateVectorSVG(
             }
             svgParts.push(`      <polygon points="${points.join(' ')}" fill="${color}" stroke="${hexToRgba(colors.base, 0.92)}" stroke-width="3" data-sha="${node.id.slice(0, 7)}" data-type="merge"/>`);
         } else {
-            // Circle for regular commits
             svgParts.push(`      <circle cx="${cx}" cy="${cy}" r="${radius}" fill="${color}" stroke="${hexToRgba(colors.base, 0.92)}" stroke-width="3" data-sha="${node.id.slice(0, 7)}"/>`);
         }
 
-        // Inner highlight dot
         const highlightRadius = radius * 0.25;
         svgParts.push(`      <circle cx="${cx - radius * 0.25}" cy="${cy - radius * 0.25}" r="${highlightRadius}" fill="${hexToRgba(lightenColor(color, 60), 0.5)}"/>`);
     }
     svgParts.push(`    </g>`);
 
-    // Close SVG
     svgParts.push(`</svg>`);
 
     return svgParts.join('\n');
 }
 
-/**
- * Generate SVG and trigger download.
- */
 export function downloadVectorSVG(
     graph: RepoGraph,
     nodes: PositionedNode[],
@@ -619,9 +579,6 @@ ${svgContent}
     return true;
 }
 
-/**
- * Escape XML special characters.
- */
 function escapeXml(str: string): string {
     return str
         .replace(/&/g, '&amp;')

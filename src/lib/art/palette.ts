@@ -27,19 +27,12 @@ export interface Palette {
     id: string;
     name: string;
     variant: 'dark' | 'light';
-    /** Page background. */
     bg: string;
-    /** Secondary surface / panel. */
     bgAlt: string;
-    /** Primary text/ink. */
     fg: string;
-    /** Muted text. */
     fgMuted: string;
-    /** Hero accent. */
     accent: string;
-    /** Secondary accent. */
     accent2: string;
-    /** Categorical colors for lanes / authors. */
     categorical: string[];
     /** Even ramp of n colors between accent and accent2 in OKLCH. */
     ramp: (stops: number) => string[];
@@ -47,7 +40,6 @@ export interface Palette {
     sequential: (t: number) => string;
     /** Diverging color at t in [-1,1] (e.g. deletions↔additions). */
     diverging: (t: number) => string;
-    /** Categorical color for author/lane index out of total. */
     categoryColor: (index: number, total: number) => string;
 }
 
@@ -59,7 +51,6 @@ function fmt(c: Oklch): string {
     return formatHex(clampChroma(c, 'oklch')) ?? '#000000';
 }
 
-/** Rotate hue and tweak lightness/chroma of an OKLCH color. */
 function shift(base: Oklch, dh: number, dl = 0, dc = 0): Oklch {
     return {
         mode: 'oklch',
@@ -180,7 +171,6 @@ export function adjustLightness(color: string, delta: number): string {
     return fmt({ ...o, l: clamp01(o.l + delta) });
 }
 
-/** Pick black or white ink for maximum contrast on a background. */
 export function readableInk(bg: string): string {
     const onWhite = wcagContrast(bg, '#ffffff');
     const onBlack = wcagContrast(bg, '#000000');

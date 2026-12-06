@@ -29,7 +29,6 @@ const DEFAULT_COLORS: ThemeColors = {
     highlightHigh: '#524f67',
 };
 
-// Layout constants
 const NODE_RADIUS = 10;
 const NODE_RADIUS_MERGE = 13;
 const LANE_WIDTH = 120;
@@ -40,32 +39,22 @@ const PADDING_LEFT = 100;
 export interface PNGExportOptions {
     /** Include branch labels at top */
     includeLabels?: boolean;
-    /** Include lane guide lines */
     includeLanes?: boolean;
-    /** Background style */
     background?: BackgroundStyle | 'solid' | 'transparent';
     /** Custom background color (only for solid) */
     backgroundColor?: string;
-    /** Theme colors for export */
     themeColors?: ThemeColors;
-    /** Scale factor for high-DPI export (1, 2, or 4) */
     scale?: 1 | 2 | 4;
     /** Custom title for poster mode */
     title?: string;
     /** Include timeline ruler on the side */
     includeTimeline?: boolean;
-    /** Export size preset */
     exportSize?: ExportSize;
-    /** Layout mode used for the export */
     layoutMode?: LayoutMode;
     /** Layout dimensions to match the canvas */
     layout?: SVGExportLayout;
 }
 
-/**
- * Generate a full-graph PNG from the graph data.
- * Returns a Promise that resolves to a Blob.
- */
 export async function generateFullGraphPNG(
     graph: RepoGraph,
     nodes: PositionedNode[],
@@ -126,7 +115,6 @@ export async function generateFullGraphPNG(
         nodeRowMap.set(node.id, index);
     });
 
-    // Calculate node position
     const getNodePos = (node: PositionedNode) => {
         const rowIndex = nodeRowMap.get(node.id) ?? 0;
 
@@ -173,7 +161,6 @@ export async function generateFullGraphPNG(
         return { x: pos.x, y: layout.labelOffset };
     };
 
-    // Calculate bounds
     const bounds = {
         minX: Number.POSITIVE_INFINITY,
         minY: Number.POSITIVE_INFINITY,
@@ -232,7 +219,6 @@ export async function generateFullGraphPNG(
     const canvasWidth = Math.ceil(contentWidth * scale);
     const canvasHeight = Math.ceil(contentHeight * scale);
 
-    // Create offscreen canvas
     const canvas = document.createElement('canvas');
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
@@ -241,10 +227,8 @@ export async function generateFullGraphPNG(
         throw new Error('Failed to create canvas context');
     }
 
-    // Apply scale
     ctx.scale(scale, scale);
 
-    // Draw background
     if (normalizedBackground.type === 'transparent') {
         ctx.clearRect(0, 0, contentWidth, contentHeight);
     } else if (normalizedBackground.type === 'gradient') {
@@ -311,7 +295,6 @@ export async function generateFullGraphPNG(
         }
     }
 
-    // Draw grid if needed
     if (normalizedBackground.type === 'grid') {
         const gridSize = 80;
         ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.25);
@@ -332,13 +315,11 @@ export async function generateFullGraphPNG(
         ctx.setLineDash([]);
     }
 
-    // Draw poster border
     const borderMargin = 24;
     ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.4);
     ctx.lineWidth = 1;
     ctx.strokeRect(borderMargin, borderMargin, contentWidth - borderMargin * 2, contentHeight - borderMargin * 2);
 
-    // Draw title if provided
     if (title) {
         ctx.font = '800 24px Cabinet Grotesk, Inter, system-ui, sans-serif';
         ctx.fillStyle = colors.text;
@@ -347,7 +328,6 @@ export async function generateFullGraphPNG(
         ctx.fillText(title, contentWidth / 2, 30);
     }
 
-    // Draw lane lines
     if (includeLanes && layoutMode !== 'radial') {
         const maxLane = Math.max(...nodes.map(n => n.lane), 0);
         ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.35);
@@ -369,7 +349,6 @@ export async function generateFullGraphPNG(
         ctx.setLineDash([]);
     }
 
-    // Draw timeline if enabled
     if (includeTimeline && layoutMode === 'vertical' && nodes.length > 0) {
         const timelineX = 60 + offsetX;
         ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.4);
@@ -413,7 +392,6 @@ export async function generateFullGraphPNG(
         }
     }
 
-    // Draw edges
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
@@ -458,7 +436,6 @@ export async function generateFullGraphPNG(
         ctx.stroke();
     }
 
-    // Draw branch labels
     if (includeLabels && graph) {
         ctx.font = '600 12px JetBrains Mono, SFMono-Regular, monospace';
         for (const [branchName, sha] of graph.heads) {
@@ -476,7 +453,6 @@ export async function generateFullGraphPNG(
             const pillHeight = 24;
             const pillRadius = 8;
 
-            // Draw pill background
             ctx.fillStyle = hexToRgba(colors.base, 0.78);
             ctx.strokeStyle = hexToRgba(color, 0.68);
             ctx.lineWidth = 1;
@@ -486,7 +462,6 @@ export async function generateFullGraphPNG(
             ctx.fill();
             ctx.stroke();
 
-            // Draw text
             ctx.fillStyle = colors.text;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -494,7 +469,6 @@ export async function generateFullGraphPNG(
         }
     }
 
-    // Draw nodes
     for (const node of nodes) {
         const pos = getNodePos(node);
         const isMerge = node.commit.parents.length > 1;
@@ -516,14 +490,12 @@ export async function generateFullGraphPNG(
         ctx.beginPath();
 
         if (isRoot) {
-            // Diamond for root commits
             ctx.moveTo(cx, cy - radius);
             ctx.lineTo(cx + radius, cy);
             ctx.lineTo(cx, cy + radius);
             ctx.lineTo(cx - radius, cy);
             ctx.closePath();
         } else if (isMerge) {
-            // Hexagon for merge commits
             for (let i = 0; i < 6; i++) {
                 const angle = (Math.PI / 3) * i - Math.PI / 6;
                 const px = cx + radius * Math.cos(angle);
@@ -533,7 +505,6 @@ export async function generateFullGraphPNG(
             }
             ctx.closePath();
         } else {
-            // Circle for regular commits
             ctx.arc(cx, cy, radius, 0, Math.PI * 2);
         }
         ctx.fill();
@@ -542,7 +513,6 @@ export async function generateFullGraphPNG(
         ctx.lineWidth = 3;
         ctx.stroke();
 
-        // Inner highlight dot
         const highlightRadius = radius * 0.25;
         ctx.beginPath();
         ctx.arc(cx - radius * 0.25, cy - radius * 0.25, highlightRadius, 0, Math.PI * 2);
@@ -550,7 +520,6 @@ export async function generateFullGraphPNG(
         ctx.fill();
     }
 
-    // Convert canvas to blob
     return new Promise((resolve, reject) => {
         canvas.toBlob((blob) => {
             if (blob) {
@@ -562,9 +531,6 @@ export async function generateFullGraphPNG(
     });
 }
 
-/**
- * Generate full-graph PNG and trigger download.
- */
 export async function downloadFullGraphPNG(
     graph: RepoGraph,
     nodes: PositionedNode[],

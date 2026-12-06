@@ -17,7 +17,6 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
     const [scrollTop, setScrollTop] = useState(0);
     const [containerHeight, setContainerHeight] = useState(0);
 
-    // Reverse nodes to show newest first
     const reversedNodes = useMemo(() => [...nodes].reverse(), [nodes]);
 
     // Fuzzy match scoring (lower is better)
@@ -27,7 +26,6 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
 
         if (t.includes(q)) return 0;
 
-        // Subsequence match scoring
         let qi = 0;
         let score = 0;
         let lastMatch = -1;
@@ -37,7 +35,7 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
                 if (lastMatch >= 0) {
                     score += ti - lastMatch - 1;
                 } else {
-                    score += ti; // penalize starting later
+                    score += ti;
                 }
                 lastMatch = ti;
                 qi++;
@@ -47,18 +45,15 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
         return qi === q.length ? score : null;
     }, []);
 
-    // Filter nodes based on fuzzy search query and filters
     const filteredNodes = useMemo(() => {
         let result = reversedNodes;
         
-        // Apply author filter
         if (filters?.authorFilter) {
             result = result.filter(node => 
                 node.commit.authorName.toLowerCase() === filters.authorFilter!.toLowerCase()
             );
         }
         
-        // Apply date range filter
         if (filters?.dateRange.start) {
             result = result.filter(node => node.commit.authoredAt >= filters.dateRange.start!);
         }
@@ -68,7 +63,6 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
             result = result.filter(node => node.commit.authoredAt <= endOfDay);
         }
         
-        // Apply branch filter (show commits that are ancestors of the branch head)
         if (filters?.branchFilter && graph) {
             const branchHead = graph.heads.get(filters.branchFilter);
             if (branchHead) {
@@ -98,7 +92,6 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
             }
         }
         
-        // Apply text search
         const query = searchQuery.trim();
         if (!query) return result;
 
@@ -119,7 +112,6 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
         return scored.map((item) => item.node);
     }, [reversedNodes, searchQuery, fuzzyScore, filters, graph]);
 
-    // Calculate visible range
     const startIndex = Math.max(0, Math.floor(scrollTop / ITEM_HEIGHT) - OVERSCAN);
     const endIndex = Math.min(
         filteredNodes.length,
@@ -127,17 +119,14 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
     );
     const visibleNodes = filteredNodes.slice(startIndex, endIndex);
 
-    // Total height of all items
     const totalHeight = filteredNodes.length * ITEM_HEIGHT;
 
-    // Handle scroll events
     const handleScroll = useCallback(() => {
         if (containerRef.current) {
             setScrollTop(containerRef.current.scrollTop);
         }
     }, []);
 
-    // Set up resize observer
     useEffect(() => {
         const container = containerRef.current;
         if (!container) return;
@@ -154,7 +143,6 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
         return () => resizeObserver.disconnect();
     }, []);
 
-    // Scroll to selected commit when it changes
     useEffect(() => {
         if (!selectedId || !containerRef.current) return;
 
@@ -166,7 +154,6 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
         const viewTop = containerRef.current.scrollTop;
         const viewBottom = viewTop + containerHeight;
 
-        // Scroll into view if not visible
         if (itemTop < viewTop) {
             containerRef.current.scrollTop = itemTop;
         } else if (itemBottom > viewBottom) {

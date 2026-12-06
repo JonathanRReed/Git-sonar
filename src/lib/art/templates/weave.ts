@@ -49,7 +49,6 @@ function build(ctx: TemplateContext): Scene {
     const warp = adjustLightness(palette.bg, palette.variant === 'dark' ? 0.16 : -0.16);
     const fringe = height * 0.028;
 
-    // Warp threads run the full height and out past both selvedges.
     for (let c = 0; c < cols; c++) {
         strokes.push(rect(`warp-${c}`, x0 + c * cw + cw * 0.3, top - fringe, cw * 0.4, clothH + fringe * 2, warp, 0.9));
     }

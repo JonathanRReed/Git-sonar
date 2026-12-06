@@ -11,7 +11,6 @@ import type {
  * Uses Kahn's algorithm for stable ordering.
  */
 export function buildTopoOrder(commits: Map<string, CommitNode>): string[] {
-    // Build child -> parent count (in-degree)
     const inDegree = new Map<string, number>();
     const children = new Map<string, string[]>();
 
@@ -62,7 +61,6 @@ export function buildTopoOrder(commits: Map<string, CommitNode>): string[] {
     return result;
 }
 
-/** Minimal binary min-heap used by topo ordering. */
 class MinHeap {
     private readonly data: string[] = [];
     constructor(private readonly cmp: (a: string, b: string) => number) {}
@@ -115,7 +113,6 @@ export function assignLanes(
 ): Map<string, number> {
     const lanes = new Map<string, number>();
 
-    // Build parent -> children map
     const childrenOf = new Map<string, string[]>();
     for (const [id, commit] of commits) {
         for (const parentId of commit.parents) {
@@ -138,31 +135,25 @@ export function assignLanes(
 
         let assignedLane = -1;
 
-        // If commit has branch hint and is first on that branch, use hint to determine lane
         if (commit.branchHints && commit.branchHints.length > 0) {
             const hint = commit.branchHints[0].toLowerCase();
-            // Main branch always lane 0
             if (hint === 'main' || hint === 'master') {
                 assignedLane = 0;
             }
         }
 
-        // Try to inherit lane from first parent (the "main" lineage)
         if (assignedLane === -1 && commit.parents.length > 0) {
             const firstParent = commit.parents[0];
             if (lanes.has(firstParent)) {
                 const parentLane = lanes.get(firstParent)!;
                 // Check if this is a merge - if so and we're the "main" child, use parent's lane
                 const parentChildren = childrenOf.get(firstParent) ?? [];
-                // If parent has only one child, inherit its lane
-                // Or if this commit is the first child of parent (continuing the branch)
                 if (parentChildren.length === 1 || parentChildren[0] === id) {
                     assignedLane = parentLane;
                 }
             }
         }
 
-        // If still no lane, find the lowest free lane
         if (assignedLane === -1) {
             assignedLane = 0;
             while (laneInUse.has(assignedLane)) {
@@ -173,8 +164,6 @@ export function assignLanes(
         lanes.set(id, assignedLane);
         laneInUse.set(assignedLane, id);
 
-        // If this is a merge commit, we might be "closing" second parent's lane
-        // Mark second+ parent lanes as potentially free
         if (commit.parents.length > 1) {
             for (let i = 1; i < commit.parents.length; i++) {
                 const parentId = commit.parents[i];
@@ -190,9 +179,6 @@ export function assignLanes(
     return lanes;
 }
 
-/**
- * Compute aggregate metrics for the repository.
- */
 export function computeMetrics(commits: Map<string, CommitNode>): RepoMetrics {
     const authorCommits = new Map<string, number>();
     let mergeCount = 0;
@@ -202,22 +188,18 @@ export function computeMetrics(commits: Map<string, CommitNode>): RepoMetrics {
     let maxTime = -Infinity;
 
     for (const commit of commits.values()) {
-        // Count authors
         const count = authorCommits.get(commit.authorName) ?? 0;
         authorCommits.set(commit.authorName, count + 1);
 
-        // Count merges
         if (commit.parents.length > 1) {
             mergeCount++;
         }
 
-        // Accumulate stats
         if (commit.stats) {
             totalAdditions += commit.stats.additions ?? 0;
             totalDeletions += commit.stats.deletions ?? 0;
         }
 
-        // Track time range
         if (commit.authoredAt < minTime) minTime = commit.authoredAt;
         if (commit.authoredAt > maxTime) maxTime = commit.authoredAt;
     }
@@ -233,16 +215,12 @@ export function computeMetrics(commits: Map<string, CommitNode>): RepoMetrics {
     };
 }
 
-/**
- * Generate positioned nodes for rendering.
- */
 export function generatePositionedNodes(
     graph: RepoGraph
 ): PositionedNode[] {
     const nodes: PositionedNode[] = [];
     const depthMap = new Map<string, number>();
 
-    // Calculate depth (distance from roots)
     for (const id of graph.topoOrder) {
         const commit = graph.commits.get(id);
         if (!commit) continue;
@@ -257,7 +235,6 @@ export function generatePositionedNodes(
         depthMap.set(id, depth);
     }
 
-    // Find time range for normalization
     let minTime = Infinity;
     let maxTime = -Infinity;
     for (const commit of graph.commits.values()) {
@@ -266,7 +243,6 @@ export function generatePositionedNodes(
     }
     const timeRange = maxTime - minTime || 1;
 
-    // Generate positioned nodes
     for (const id of graph.topoOrder) {
         const commit = graph.commits.get(id);
         if (!commit) continue;
@@ -283,14 +259,10 @@ export function generatePositionedNodes(
     return nodes;
 }
 
-/**
- * Generate edges between commits for rendering.
- */
 export function generateEdges(graph: RepoGraph): CommitEdge[] {
     const edges: CommitEdge[] = [];
     const mergeTargets = new Set<string>();
 
-    // First pass: identify merge targets
     for (const commit of graph.commits.values()) {
         if (commit.parents.length > 1) {
             for (const parentId of commit.parents) {
@@ -299,7 +271,6 @@ export function generateEdges(graph: RepoGraph): CommitEdge[] {
         }
     }
 
-    // Second pass: create edges
     for (const [id, commit] of graph.commits) {
         for (const parentId of commit.parents) {
             if (graph.commits.has(parentId)) {
@@ -315,9 +286,6 @@ export function generateEdges(graph: RepoGraph): CommitEdge[] {
     return edges;
 }
 
-/**
- * Build a complete RepoGraph from a commits map and optional refs.
- */
 export function buildRepoGraph(
     commits: Map<string, CommitNode>,
     refs: Map<string, string> = new Map(),
@@ -337,7 +305,6 @@ export function buildRepoGraph(
     const lanes = assignLanes(commits, topoOrder);
     const metrics = computeMetrics(commits);
 
-    // Determine default head
     let defaultHead = '';
     if (defaultBranch && refs.has(defaultBranch)) {
         defaultHead = refs.get(defaultBranch)!;

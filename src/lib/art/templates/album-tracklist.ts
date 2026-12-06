@@ -16,9 +16,9 @@ import { fontStack } from '../fonts';
 import { withAlpha } from '../palette';
 import { CREDIT } from '../../brand';
 
-const ARTIST_FONT = 'Unbounded'; // album "artist" / title display face
-const ALBUM_FONT = 'Syne'; // secondary display
-const MONO_FONT = 'JetBrainsMono'; // tracklist + meta
+const ARTIST_FONT = 'Unbounded';
+const ALBUM_FONT = 'Syne';
+const MONO_FONT = 'JetBrainsMono';
 
 function build(ctx: TemplateContext): Scene {
     const { width, height, palette, signals, options, rng } = ctx;
@@ -35,29 +35,24 @@ function build(ctx: TemplateContext): Scene {
         w: width - margin * 2,
         h: coverBottom - margin * 1.5,
     };
-    // Keep the mark itself square and centered horizontally within the band.
     const side = Math.min(cover.w, cover.h);
     const center: Vec2 = { x: cover.x + cover.w / 2, y: cover.y + cover.h / 2 };
     const square: Box = { x: center.x - side / 2, y: center.y - side / 2, w: side, h: side };
 
-    // Faint concentric rings behind the mark for an "album / vinyl" feel.
     const ringColor = withAlpha(palette.fg, palette.variant === 'dark' ? 0.16 : 0.22);
     const ringCount = 2 + Math.round(rng()); // 2 or 3, deterministic
     for (let i = 0; i < ringCount; i++) {
         const r = (side / 2) * (0.96 - i * 0.16);
         strokes.push(ring(center, r, `ring-${i}`, ringColor, Math.max(1, width * 0.0016)));
     }
-    // A single accent ring near the label edge keeps the duotone reading.
     strokes.push(ring(center, side * 0.2, 'ring-label', withAlpha(palette.accent, 0.5), Math.max(1, width * 0.002)));
 
-    // KEY-ART: radial commit graph fit into the square (the sunburst).
     const { nodes, edges } = buildGraphScene(ctx, {
         layout: 'radial',
         box: square,
         fitPadding: side * 0.06,
     });
 
-    // Promote the largest node as an accent hero — the "label" at the spindle.
     if (nodes.length) {
         const hero = nodes.reduce((a, b) => (b.r > a.r ? b : a), nodes[0]);
         hero.fill = palette.accent2;
@@ -65,12 +60,10 @@ function build(ctx: TemplateContext): Scene {
         hero.glow = 1;
     }
 
-    // ARTIST line: top contributor, or repo name when authorship is flat.
     const topAuthor = signals.rankedAuthors[0]?.name;
     const artist = (topAuthor || options.repoName || 'Various Artists').toString();
     const albumTitle = (options.title || options.repoName || 'Untitled').toString();
 
-    // Type block sits just below the cover band.
     const textTop = coverBottom + height * 0.012;
     const artistSize = width * 0.028;
     texts.push(text(truncate(artist, 32).toUpperCase(), margin, textTop, {
@@ -83,13 +76,11 @@ function build(ctx: TemplateContext): Scene {
         color: palette.fg, align: 'start',
     }));
 
-    // Side label (A-SIDE) + commit count, right-aligned, aligned to album baseline.
     texts.push(text('SIDE A', width - margin, textTop, {
         font: fontStack(MONO_FONT), size: width * 0.016, weight: 600,
         color: palette.fgMuted, align: 'end', spacing: width * 0.004,
     }));
 
-    // TRACKLIST: numbered rows in a mono face, right-aligned durations.
     const tracks = trackList(ctx, 10);
     const listTop = textTop + albumSize + height * 0.045;
     const listBottom = height - margin - height * 0.03; // leave room for footer
@@ -102,22 +93,18 @@ function build(ctx: TemplateContext): Scene {
     tracks.forEach((t, i) => {
         const y = listTop + rowH * (i + 0.5);
         const nn = t.index.toString().padStart(2, '0');
-        // Track number — accent.
         texts.push(text(nn, margin, y, {
             font: fontStack(MONO_FONT), size: trackSize, weight: 600,
             color: palette.accent, align: 'start',
         }));
-        // Title — fg.
         texts.push(text(truncate(t.title, 34), margin + width * 0.07, y, {
             font: fontStack(MONO_FONT), size: trackSize, weight: 400,
             color: palette.fg, align: 'start',
         }));
-        // Duration — muted, right-aligned.
         texts.push(text(t.duration, width - margin, y, {
             font: fontStack(MONO_FONT), size: trackSize, weight: 400,
             color: palette.fgMuted, align: 'end',
         }));
-        // Thin baseline rule separating tracks (the "....." leader as a line).
         if (i < tracks.length - 1) {
             strokes.push({
                 id: `rule-${i}`,
@@ -146,7 +133,6 @@ function build(ctx: TemplateContext): Scene {
         color: palette.fgMuted, align: 'start', spacing: width * 0.002,
     }));
 
-    // Watermark — bottom-right, restrained.
     if (options.showWatermark) {
         texts.push(text(`${CREDIT} · RECORDS`, width - margin, footerY, {
             font: fontStack(MONO_FONT), size: width * 0.013, weight: 600,

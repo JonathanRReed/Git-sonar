@@ -51,7 +51,6 @@ export const POSTER_SIZES: Record<PosterSizeId, SizeSpec> = {
 };
 
 export interface ResolvedSize {
-    /** Pixel canvas size for rendering. */
     wPx: number;
     hPx: number;
     /** Physical size attributes for the SVG (print only). */
@@ -65,7 +64,6 @@ export interface ResolvedSize {
 
 const A1_LIMIT = { chrome: 268_435_456, firefox: 472_907_776, safari: 16_777_216 };
 
-/** Resolve a size into pixel dimensions for the given orientation + DPI. */
 export function resolvePosterSize(
     sizeId: PosterSizeId,
     orientation: Orientation,

@@ -279,7 +279,6 @@ export function PosterStudio() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [graph]);
 
-    // Hydrate from a #p=<config> permalink on first mount.
     useEffect(() => {
         if (typeof location === 'undefined') return;
         const m = location.hash.match(/[#&]p=([^&]+)/);
@@ -293,7 +292,6 @@ export function PosterStudio() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // ---- change tracking (undo / redo) -----------------------------------
     const remember = useCallback(() => {
         const now = Date.now();
         // Coalesce a drag or a burst of typing into one undo step.
@@ -395,7 +393,6 @@ export function PosterStudio() {
             }
             const count = counts[step];
             setPlaying(step / counts.length);
-            // Quiet weeks rest; busy weeks climb the scale and ring longer.
             if (count > 0) {
                 const heat = Math.sqrt(count / peak);
                 const t = ctx.currentTime;
@@ -420,7 +417,6 @@ export function PosterStudio() {
     // Stop the sound when the repo changes or the studio goes away.
     useEffect(() => stopListening, [graph, viewMode, stopListening]);
 
-    // ---- live preview ------------------------------------------------------
     const renderPreview = useCallback(() => {
         const canvas = canvasRef.current;
         const stage = stageRef.current;
@@ -458,7 +454,6 @@ export function PosterStudio() {
         renderSceneToCanvas(ctx, scene);
         setFit({ aspect, stageW: stage.clientWidth, stageH: stage.clientHeight });
 
-        // Keep this roll in the variations tray, with a snapshot of how it looks.
         const snap = document.createElement('canvas');
         snap.width = 120;
         snap.height = Math.round((120 * cssH) / cssW);
@@ -516,7 +511,6 @@ export function PosterStudio() {
         setSold(false);
     }
 
-    // ---- style rail: every style, drawn from this repo ---------------------
     const thumbBase = useMemo(
         () => makePosterConfig({ ...poster, size: 'native', orientation: 'portrait' }),
         // Only the things a thumbnail should react to; sliders and rolls are ignored.
@@ -542,7 +536,6 @@ export function PosterStudio() {
         };
     }, [graph, thumbBase, repoName, viewMode, fontsReady]);
 
-    // ---- tilt: the sheet leans toward the pointer and its sheen slides -------
     const onStageMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
         if (onWall || reducedMotion || e.pointerType !== 'mouse') return;
         const stage = e.currentTarget;
@@ -559,7 +552,6 @@ export function PosterStudio() {
         e.currentTarget.style.setProperty('--tilt-y', '0deg');
     }, []);
 
-    // ---- keyboard ----------------------------------------------------------
     useEffect(() => {
         if (viewMode !== 'poster' || !graph) return;
         const onKey = (e: KeyboardEvent) => {
@@ -592,7 +584,6 @@ export function PosterStudio() {
         return () => window.removeEventListener('keydown', onKey);
     }, [viewMode, graph, cfg.template, undo, redo, shuffle, applyTemplate]);
 
-    // Close the download sheet on an outside click.
     useEffect(() => {
         if (!popOpen) return;
         const onDown = (e: PointerEvent) => {
@@ -602,7 +593,6 @@ export function PosterStudio() {
         return () => document.removeEventListener('pointerdown', onDown);
     }, [popOpen]);
 
-    // ---- export ------------------------------------------------------------
     const flash = useCallback((msg: string) => {
         setStatus(msg);
         window.setTimeout(() => setStatus(''), 3600);
@@ -665,7 +655,6 @@ export function PosterStudio() {
         [graph, poster, repoName, repoProvider, repoPath, currentDemo, moment, flash]
     );
 
-    // ---- derived view state ------------------------------------------------
     const showCtl = (k: ControlKey): boolean =>
         !activeTemplate.relevantControls || activeTemplate.relevantControls.includes(k);
     const sliders = SLIDERS.filter((s) => showCtl(s.key));
@@ -673,7 +662,6 @@ export function PosterStudio() {
     const tray = variations[cfg.template] ?? [];
     const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
-    // The wall label: what a gallery would print beside this piece.
     const facts = useMemo(() => {
         if (!graph) return null;
         let first = Infinity;

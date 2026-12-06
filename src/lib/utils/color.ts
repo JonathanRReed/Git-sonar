@@ -26,7 +26,6 @@ export function hexToRgba(color: string, alpha: number): string {
     return withAlpha(color, alpha);
 }
 
-/** True when a color reads as "light" (high perceived brightness). */
 export function isLightColor(color: string): boolean {
     const c = toRgb(color);
     if (!c) return false;
@@ -35,7 +34,6 @@ export function isLightColor(color: string): boolean {
     return brightness > 128;
 }
 
-/** Convert any CSS color to a plain `rgb(...)` string. */
 export function toRgbString(color: string): string {
     return formatRgb(toRgb(color) ?? { mode: 'rgb', r: 0, g: 0, b: 0 }) ?? color;
 }

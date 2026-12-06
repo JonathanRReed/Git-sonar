@@ -1,10 +1,3 @@
-/**
- * Heatmap utilities for Git Sonar
- * 
- * Calculates activity intensity values for commits based on
- * temporal density of commits.
- */
-
 import type { PositionedNode } from '@lib/git/types';
 
 /**
@@ -23,19 +16,16 @@ export function calculateHeatmapIntensities(
 
     if (nodes.length === 0) return intensities;
 
-    // Get all commit times sorted
     const nodesByTime = [...nodes].sort(
         (a, b) => a.commit.authoredAt - b.commit.authoredAt
     );
 
-    // Calculate activity for each node
     for (let i = 0; i < nodesByTime.length; i++) {
         const node = nodesByTime[i];
         const time = node.commit.authoredAt;
         const windowStart = time - windowMs / 2;
         const windowEnd = time + windowMs / 2;
 
-        // Count commits within the window
         let count = 0;
         for (const other of nodesByTime) {
             const otherTime = other.commit.authoredAt;
@@ -44,11 +34,9 @@ export function calculateHeatmapIntensities(
             }
         }
 
-        // Store raw count for now, will normalize later
         intensities.set(node.id, count);
     }
 
-    // Normalize to 0-1 range
     const maxCount = Math.max(...intensities.values(), 1);
     for (const [id, count] of intensities) {
         intensities.set(id, count / maxCount);
@@ -66,7 +54,6 @@ export function calculateHeatmapIntensities(
  * @returns Hex color string
  */
 export function getHeatmapColor(intensity: number, _baseColor?: string): string {
-    // Clamp intensity to 0-1
     const t = Math.max(0, Math.min(1, intensity));
     
     // Color stops: blue -> cyan -> green -> yellow -> orange -> red
@@ -78,7 +65,6 @@ export function getHeatmapColor(intensity: number, _baseColor?: string): string 
         { pos: 1, r: 235, g: 111, b: 146 },      // love/red
     ];
 
-    // Find the two stops to interpolate between
     let lower = stops[0];
     let upper = stops[stops.length - 1];
 
@@ -90,7 +76,6 @@ export function getHeatmapColor(intensity: number, _baseColor?: string): string 
         }
     }
 
-    // Interpolate between the two stops
     const range = upper.pos - lower.pos;
     const localT = range > 0 ? (t - lower.pos) / range : 0;
 
@@ -122,7 +107,6 @@ export function calculateAuthorHeatmapIntensities(
         authorCounts.set(author, (authorCounts.get(author) || 0) + 1);
     }
 
-    // Normalize by max author commits
     const maxCount = Math.max(...authorCounts.values(), 1);
 
     for (const node of nodes) {

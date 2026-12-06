@@ -16,9 +16,9 @@ import { fontStack } from '../fonts';
 import { withAlpha } from '../palette';
 import { CREDIT } from '../../brand';
 
-const TITLE_FONT = 'Unbounded';   // expressive festival name
-const NAME_FONT = 'BarlowCondensed'; // all-caps lineup names
-const META_FONT = 'Oswald';          // dates / stats / watermark
+const TITLE_FONT = 'Unbounded';
+const NAME_FONT = 'BarlowCondensed';
+const META_FONT = 'Oswald';
 
 /** Group ranked authors into descending lineup tiers (headliner first). */
 function buildTiers(
@@ -46,7 +46,6 @@ function build(ctx: TemplateContext): Scene {
     const texts: SceneText[] = [];
     const scale = typeScale(width * 0.05, 1.3);
 
-    // --- KEY ART: a thin band of graph dots, edges off, type stays the hero ---
     const bandY = height * 0.205;
     const artBox: Box = {
         x: margin,
@@ -73,7 +72,6 @@ function build(ctx: TemplateContext): Scene {
         shape: 'circle',
     }));
 
-    // --- SUNBURST: alternating rays behind the lineup, as on a gig poster ---
     const rays: SceneStroke[] = [];
     const rayCount = 18 + Math.floor(rng() * 5) * 2;
     const turn = rng() * Math.PI * 2;
@@ -97,7 +95,6 @@ function build(ctx: TemplateContext): Scene {
         });
     }
 
-    // --- HEADER: festival name + date range ---
     const festivalName = (options.title || options.repoName || 'GIT FEST').toString().toUpperCase();
     // Single expressive line; shrink if the name is long so it always fits.
     const nameSize = scale(festivalName.length > 14 ? 0.7 : festivalName.length > 9 ? 1.2 : 1.7);
@@ -115,7 +112,6 @@ function build(ctx: TemplateContext): Scene {
         color: palette.accent, align: 'middle', spacing: width * 0.01,
     }));
 
-    // --- LINEUP: tiered author names cascading down the central body ---
     const ranked = signals.rankedAuthors.length
         ? signals.rankedAuthors
         : [{ name: options.repoName || 'SOLO ARTIST', count: signals.commitCount, share: 1 }];
@@ -123,11 +119,9 @@ function build(ctx: TemplateContext): Scene {
     const capped = ranked.slice(0, cap);
     const tierRows = buildTiers(capped, cap);
 
-    // Vertical space available for the lineup (below header, above footer).
     const lineupTop = height * 0.27;
     const lineupBottom = height * 0.875;
     const lineupH = lineupBottom - lineupTop;
-    // Headliner gets the most vertical weight; weights decay per tier.
     const rowWeights = tierRows.map((_, i) => 1 / (i * 0.55 + 1));
     const weightSum = rowWeights.reduce((a, b) => a + b, 0);
 
@@ -135,8 +129,6 @@ function build(ctx: TemplateContext): Scene {
     tierRows.forEach((names, ti) => {
         const slotH = (lineupH * rowWeights[ti]) / weightSum;
         const cy = cursorY + slotH * 0.5;
-        // Headliner is biggest & accent; lower tiers shrink and fade.
-        // Sized to fill the sheet: the headliner spans it, each tier steps down.
         const tierSize = scale(3.4 - ti * 0.95);
         let size = Math.max(scale(-0.6), tierSize);
         const color = ti === 0 ? palette.accent : palette.fg;
@@ -154,7 +146,6 @@ function build(ctx: TemplateContext): Scene {
             color, align: 'middle', spacing: tracking, opacity,
         }));
 
-        // Thin middot separator rule between tiers (skip after the last row).
         if (ti < tierRows.length - 1) {
             const ruleY = cursorY + slotH;
             const dots = 5 + Math.floor(rng() * 3); // deterministic 5..7 dots
@@ -168,7 +159,6 @@ function build(ctx: TemplateContext): Scene {
         cursorY += slotH;
     });
 
-    // "+N more" when the lineup overflows the cap.
     if (ranked.length > cap) {
         texts.push(text(`+ ${ranked.length - cap} MORE`, width / 2, lineupBottom + scale(-2.6), {
             font: fontStack(META_FONT), size: scale(-2.4), weight: 500,
@@ -176,7 +166,6 @@ function build(ctx: TemplateContext): Scene {
         }));
     }
 
-    // --- FOOTER: stats line + watermark ---
     const footerY = height - margin;
     const statBits = [
         `${signals.commitCount} COMMITS`,

@@ -1,13 +1,8 @@
-/**
- * Utilities for batching edges by lane/color to minimize canvas state changes.
- */
-
 import type { CommitEdge, PositionedNode } from '@lib/git/types';
 
 export interface EdgeBatch {
     /** Lane index for color */
     lane: number;
-    /** Whether edges in this batch are merges */
     isMerge: boolean;
     /** Screen coordinates of edges in this batch */
     edges: Array<{
@@ -48,7 +43,6 @@ export function batchEdgesByLane(
         const toNode = nodeById.get(edge.to);
         if (!fromNode || !toNode) continue;
 
-        // Viewport culling
         const fromWorld = positionsMap?.get(edge.from) ?? getNodeWorldPos(fromNode);
         const toWorld = positionsMap?.get(edge.to) ?? getNodeWorldPos(toNode);
 

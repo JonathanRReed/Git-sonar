@@ -42,7 +42,6 @@ function build(ctx: TemplateContext): Scene {
     }));
     const weekend = grid.reduce((a, row) => a + row[5] + row[6], 0);
 
-    // The card: ink-coloured stock with a clipped corner, like the real thing.
     const stock = palette.fg;
     const print = palette.bg;
     const cardX = margin;
@@ -57,7 +56,6 @@ function build(ctx: TemplateContext): Scene {
         { x: cardX, y: cardY + cardH },
         { x: cardX, y: cardY + clip },
     ], stock));
-    // A colour band along the top edge; the roll picks which side it hugs.
     const bandH = cardH * 0.018;
     strokes.push(rect('band', cardX + clip, cardY, cardW - clip, bandH, rng() < 0.5 ? palette.accent : palette.accent2));
 
@@ -92,7 +90,6 @@ function build(ctx: TemplateContext): Scene {
         }
     }
 
-    // Title block.
     const title = titleOf(ctx).toUpperCase();
     const titleSize = Math.min(width * 0.1, ((width - margin * 2) / Math.max(5, title.length)) * 2.1);
     texts.push(text(title, margin, margin + titleSize * 0.82, { font: fontStack(TITLE_FONT), size: titleSize, weight: 600, color: palette.fg, spacing: titleSize * 0.02 }));
@@ -100,7 +97,6 @@ function build(ctx: TemplateContext): Scene {
         font: fontStack(MONO_FONT), size: width * 0.0152, weight: 500, color: palette.fgMuted, spacing: width * 0.0022,
     }));
 
-    // The finding, in words.
     const footY = cardY + cardH + width * 0.055;
     const share = signals.commitCount > 0 ? Math.round((weekend / signals.commitCount) * 100) : 0;
     if (peak > 0) {

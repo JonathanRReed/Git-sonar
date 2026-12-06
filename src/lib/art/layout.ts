@@ -27,7 +27,6 @@ export interface LayoutConfig {
     radialStartRadius?: number;
     /** Radial growth per row (radial). */
     radialStep?: number;
-    /** Explicit center for radial layouts. */
     radialCenter?: Vec2;
 }
 
@@ -119,7 +118,6 @@ export function createPositioner(nodes: PositionedNode[], config: LayoutConfig) 
             };
         }
 
-        // vertical (default)
         return {
             x: paddingLeft + node.lane * laneWidth,
             y: paddingTop + rowIndex * rowHeight,

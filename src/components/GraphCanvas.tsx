@@ -7,7 +7,6 @@ import { useSpatialIndex } from '@lib/utils/use-spatial-index';
 import { batchEdgesByLane } from '@lib/utils/edge-batching';
 import { calculateHeatmapIntensities, getHeatmapColor } from '@lib/utils/heatmap';
 
-// Layout constants
 const NODE_RADIUS = 10;
 const NODE_RADIUS_MERGE = 13;
 const NODE_RADIUS_SELECTED = 15;
@@ -25,7 +24,6 @@ const RADIAL_START_RADIUS = 150;
 const RADIAL_STEP = 40;
 const CONTROLS_SAFE_TOP = 88;
 
-// Drag threshold to distinguish click from drag
 const DRAG_THRESHOLD = 5;
 
 export function GraphCanvas() {
@@ -38,7 +36,6 @@ export function GraphCanvas() {
     const initializedRef = useRef(false);
     const skipNextSelectionCenterRef = useRef(false);
 
-    // Calculate LOD level based on scale
     const lodLevel = useMemo(() => {
         if (viewState.scale < 0.3) return 'low';
         if (viewState.scale < 0.6) return 'medium';
@@ -71,7 +68,6 @@ export function GraphCanvas() {
     })), [laneColors]);
     const isPosterMode = viewMode === 'poster';
 
-    // Calculate heatmap intensities when enabled
     const heatmapIntensities = useMemo(() => {
         if (!showHeatmap || nodes.length === 0) return new Map<string, number>();
         return calculateHeatmapIntensities(nodes);
@@ -90,7 +86,6 @@ export function GraphCanvas() {
         y: layout.paddingTop + 300,
     }), [layout.paddingLeft, layout.paddingTop]);
 
-    // Spatial indexing for O(log n) viewport culling and hit testing
     const spatialConfig = useMemo(() => ({
         layoutMode,
         laneWidth: layout.laneWidth,
@@ -116,7 +111,6 @@ export function GraphCanvas() {
         return () => clearTimeout(timeout);
     }, [nodes.length, showHint, reducedMotion, isPosterMode]);
 
-    // Animation loop for selection effects
     useEffect(() => {
         if (!selectedId || reducedMotion || isPosterMode) return;
 
@@ -138,10 +132,8 @@ export function GraphCanvas() {
         return () => { running = false; };
     }, [selectedId, reducedMotion, isPosterMode]);
 
-    // Node lookup map for O(1) access
     const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
 
-    // Use the spatial index's getNodeWorldPos function
     const getNodeWorldPos = getNodeWorldPosFromIndex;
 
     const getLabelPos = useCallback((node: PositionedNode) => {
@@ -161,7 +153,6 @@ export function GraphCanvas() {
         return { x: pos.x, y: layout.labelOffset };
     }, [getNodeWorldPos, layout.labelOffset, layoutMode, positionsMap, radialCenter]);
 
-    // Transform world coordinates to screen coordinates
     const worldToScreen = useCallback((wx: number, wy: number) => {
         return {
             x: (wx - viewState.offsetX) * viewState.scale,
@@ -169,7 +160,6 @@ export function GraphCanvas() {
         };
     }, [viewState]);
 
-    // Transform screen coordinates to world coordinates
     const screenToWorld = useCallback((sx: number, sy: number) => {
         return {
             x: sx / viewState.scale + viewState.offsetX,
@@ -177,20 +167,16 @@ export function GraphCanvas() {
         };
     }, [viewState]);
 
-    // Find node at screen position using spatial index - O(log n)
     const hitTest = useCallback((screenX: number, screenY: number): PositionedNode | null => {
         const world = screenToWorld(screenX, screenY);
-        // Use spatial index for O(log n) hit testing
         const hitRadius = NODE_RADIUS_MERGE + 10; // Max possible radius
         return hitTestWorld(world.x, world.y, hitRadius);
     }, [screenToWorld, hitTestWorld]);
 
-    // Reset initialized state when graph changes
     useEffect(() => {
         initializedRef.current = false;
     }, [graph]);
 
-    // Center view on graph when nodes first load - with retry logic
     useEffect(() => {
         if (nodes.length === 0) return;
         if (initializedRef.current) return;
@@ -249,7 +235,6 @@ export function GraphCanvas() {
         setShowHint(true);
     }, [nodes, selectedId, selectCommit, getNodeWorldPos, positionsMap, layout]);
 
-    // Smooth scroll to selected node (respects reduced motion preference)
     useEffect(() => {
         if (!selectedId || nodes.length === 0 || !initializedRef.current) return;
         if (skipNextSelectionCenterRef.current) {
@@ -271,7 +256,6 @@ export function GraphCanvas() {
         const targetX = pos.x - canvasWidth / (2 * viewState.scale);
         const targetY = pos.y - canvasHeight / (2 * viewState.scale);
 
-        // If reduced motion is preferred, jump immediately without animation
         if (reducedMotion) {
             setViewState(prev => ({
                 ...prev,
@@ -307,7 +291,6 @@ export function GraphCanvas() {
         requestAnimationFrame(animate);
     }, [selectedId, nodes, getNodeWorldPos, positionsMap, viewState.scale, reducedMotion]);
 
-    // Render the canvas - optimized for performance
     useEffect(() => {
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d', { alpha: true });
@@ -434,7 +417,6 @@ export function GraphCanvas() {
             ctx.strokeRect(border, border, canvasWidth - border * 2, canvasHeight - border * 2);
         }
 
-        // Draw modern grid/lane lines with gradient
         const maxLane = Math.max(...nodes.map(n => n.lane), 0);
 
         if (!isPosterMode && backgroundStyle.type !== 'grid' && layoutMode !== 'radial') {
@@ -457,7 +439,6 @@ export function GraphCanvas() {
             ctx.setLineDash([]);
         }
 
-        // Draw dateline guides based on commit authoredAt
         if (showDatelines && layoutMode !== 'radial') {
             const authoredTimes = nodes
                 .map((node) => node.commit.authoredAt)
@@ -511,7 +492,6 @@ export function GraphCanvas() {
             }
         }
 
-        // Calculate viewport bounds in world coordinates for spatial queries
         const viewportWorld = {
             x: viewState.offsetX,
             y: viewState.offsetY,
@@ -519,12 +499,9 @@ export function GraphCanvas() {
             height: canvasHeight / scale,
         };
         
-        // Query only nodes in the visible viewport - O(log n) instead of O(n)
         const visibleNodes = queryViewport(viewportWorld);
         const visibleNodeIds = new Set(visibleNodes.map(n => n.id));
 
-        // Draw edges with clear, minimal styling and viewport culling
-        // Batch by lane to minimize state changes
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
 
@@ -537,7 +514,6 @@ export function GraphCanvas() {
             height: canvasHeight / scale + edgePadding * 2,
         };
 
-        // Batch edges by lane and type for efficient rendering
         const edgeBatches = batchEdgesByLane(
             edges,
             nodeById,
@@ -548,7 +524,6 @@ export function GraphCanvas() {
             positionsMap
         );
 
-        // Draw each batch (minimizes state changes)
         for (const batch of edgeBatches) {
             const accent = laneAccents[batch.lane % laneAccents.length];
             const edgeColor = isPosterMode
@@ -584,7 +559,6 @@ export function GraphCanvas() {
             ctx.stroke();
         }
 
-        // Draw branch labels at the top
         if (graph && lodLevel !== 'low') {
             const isPoster = isPosterMode;
             ctx.font = `600 ${12 * scale}px Inter, system-ui, sans-serif`;
@@ -634,12 +608,8 @@ export function GraphCanvas() {
             }
         }
 
-        // Draw nodes - optimized with spatial index viewport culling
-        // Apply LOD: skip details at low zoom levels
         const showDetails = lodLevel !== 'low';
         const simplified = lodLevel === 'low';
-
-        // visibleNodes already calculated above for edge culling
 
         for (const node of visibleNodes) {
             const worldPos = positionsMap.get(node.id) ?? getNodeWorldPos(node);
@@ -650,7 +620,6 @@ export function GraphCanvas() {
             const isSelected = node.id === selectedId;
             const isHovered = node.id === hoverNodeId;
             
-            // Use heatmap color if enabled, otherwise lane color
             const laneColor = laneColors[node.lane % laneColors.length];
             const heatmapIntensity = heatmapIntensities.get(node.id) ?? 0;
             const color = showHeatmap ? getHeatmapColor(heatmapIntensity) : laneColor;
@@ -670,16 +639,13 @@ export function GraphCanvas() {
                 ctx.fill();
             }
 
-            // Draw outer ring only for selected/hovered with subtle pulse animation
             if (!simplified && !isPosterMode && (isSelected || isHovered)) {
-                // Animated pulse for selected node (subtle sine wave 0.9 to 1.1)
                 const pulse = isSelected && !reducedMotion
                     ? 1 + Math.sin(animTime * 3) * 0.1
                     : 1;
                 const baseGlowRadius = radius * (isSelected ? 2.2 : 1.8);
                 const glowRadius = baseGlowRadius * pulse;
                 
-                // Outer glow with gradient
                 const glowGradient = ctx.createRadialGradient(x, y, radius, x, y, glowRadius);
                 glowGradient.addColorStop(0, hexToRgba(color, isSelected ? 0.25 : 0.15));
                 glowGradient.addColorStop(1, hexToRgba(color, 0));
@@ -689,7 +655,6 @@ export function GraphCanvas() {
                 ctx.fillStyle = glowGradient;
                 ctx.fill();
 
-                // Additional ring for selected with pulse
                 if (isSelected) {
                     const ringOpacity = 0.2 + Math.sin(animTime * 3 + Math.PI / 2) * 0.1;
                     ctx.beginPath();
@@ -700,17 +665,14 @@ export function GraphCanvas() {
                 }
             }
 
-            // Draw node shape
             ctx.beginPath();
             if (isRoot) {
-                // Diamond for root
                 ctx.moveTo(x, y - radius);
                 ctx.lineTo(x + radius, y);
                 ctx.lineTo(x, y + radius);
                 ctx.lineTo(x - radius, y);
                 ctx.closePath();
             } else if (isMerge && showDetails) {
-                // Hexagon for merge
                 for (let i = 0; i < 6; i++) {
                     const angle = (Math.PI / 3) * i - Math.PI / 6;
                     const px = x + radius * Math.cos(angle);
@@ -720,7 +682,6 @@ export function GraphCanvas() {
                 }
                 ctx.closePath();
             } else {
-                // Circle for regular
                 ctx.arc(x, y, radius, 0, Math.PI * 2);
             }
 
@@ -734,14 +695,12 @@ export function GraphCanvas() {
                 ctx.stroke();
             }
 
-            // Border for selected/hovered
             if (!simplified && !isPosterMode && (isSelected || isHovered)) {
                 ctx.strokeStyle = colors.text;
                 ctx.lineWidth = (isSelected ? 3 : 2) * scale;
                 ctx.stroke();
             }
 
-            // Inner highlight dot (skip at low LOD)
             if (showDetails && !isPosterMode) {
                 ctx.beginPath();
                 ctx.arc(x - radius * 0.25, y - radius * 0.25, radius * 0.25, 0, Math.PI * 2);
@@ -750,7 +709,6 @@ export function GraphCanvas() {
             }
         }
 
-        // Draw modern glassmorphism tooltip for selected/hovered node
         const activeNode = (selectedId ? nodeById.get(selectedId) : null) ??
             (hoverNodeId ? nodeById.get(hoverNodeId) : null);
 
@@ -782,7 +740,6 @@ export function GraphCanvas() {
             tooltipX = Math.min(Math.max(tooltipX, edgePadding), maxX);
             tooltipY = Math.min(Math.max(tooltipY, edgePadding), maxY);
 
-            // Subtle glass background
             ctx.fillStyle = hexToRgba(colors.surface, 0.95);
             ctx.strokeStyle = hexToRgba(gradientInfo.main, 0.35);
             ctx.lineWidth = 1 * scale;
@@ -798,18 +755,15 @@ export function GraphCanvas() {
 
             ctx.shadowColor = 'transparent';
 
-            // Message with better typography
             ctx.fillStyle = colors.text;
             ctx.font = `600 ${14 * scale}px Inter, system-ui, sans-serif`;
             ctx.textAlign = 'left';
             ctx.fillText(message, tooltipX + padding + 8 * scale, tooltipY + padding + lineHeight * 0.7);
 
-            // Author with icon
             ctx.fillStyle = colors.subtle;
             ctx.font = `${12 * scale}px Inter, system-ui, sans-serif`;
             ctx.fillText(`@${author}`, tooltipX + padding + 8 * scale, tooltipY + padding + lineHeight * 1.8);
 
-            // Separator line
             const separatorY = tooltipY + padding + lineHeight * 2.4;
             ctx.beginPath();
             ctx.moveTo(tooltipX + padding + 8 * scale, separatorY);
@@ -818,7 +772,6 @@ export function GraphCanvas() {
             ctx.lineWidth = 1 * scale;
             ctx.stroke();
 
-            // SHA and time
             ctx.fillStyle = colors.muted;
             ctx.font = `bold ${11 * scale}px "JetBrains Mono", monospace`;
             const sha = activeNode.id.slice(0, 7);
@@ -828,7 +781,6 @@ export function GraphCanvas() {
             ctx.fillStyle = hexToRgba(gradientInfo.light, 0.8);
             ctx.fillText(timeAgo, tooltipX + tooltipWidth - padding, tooltipY + padding + lineHeight * 2.8);
 
-            // Add small indicator for merge/root
             const isMerge = commit.parents.length > 1;
             const isRoot = commit.parents.length === 0;
 
@@ -838,7 +790,6 @@ export function GraphCanvas() {
 
                 ctx.beginPath();
                 if (isMerge) {
-                    // Hexagon for merge indicator
                     for (let i = 0; i < 6; i++) {
                         const angle = (Math.PI / 3) * i - Math.PI / 6;
                         const px = indicatorX + 8 * Math.cos(angle);
@@ -849,7 +800,6 @@ export function GraphCanvas() {
                     ctx.closePath();
                     ctx.fillStyle = hexToRgba(gradientInfo.light, 0.9);
                 } else {
-                    // Diamond for root indicator
                     ctx.moveTo(indicatorX, indicatorY - 6 * scale);
                     ctx.lineTo(indicatorX + 6 * scale, indicatorY);
                     ctx.lineTo(indicatorX, indicatorY + 6 * scale);
@@ -867,7 +817,6 @@ export function GraphCanvas() {
 
     }, [nodes, nodeById, edges, selectedId, hoverNodeId, viewState, graph, getNodeWorldPos, positionsMap, worldToScreen, lodLevel, showHint, isPosterMode, layout, layoutMode, backgroundStyle, colors, laneColors, laneAccents, queryViewport, getLabelPos, showDatelines, showHeatmap, heatmapIntensities, animTime, reducedMotion]);
 
-    // Canvas resize handler
     useEffect(() => {
         const container = containerRef.current;
         const canvas = canvasRef.current;
@@ -903,7 +852,6 @@ export function GraphCanvas() {
         };
     }, []);
 
-    // Mouse handlers
     const handleMouseDown = useCallback((e: React.MouseEvent) => {
         dragRef.current = {
             isDragging: true,
@@ -1026,7 +974,6 @@ export function GraphCanvas() {
         return () => canvas.removeEventListener('wheel', handleWheel);
     }, [handleWheel]);
 
-    // Touch gesture support for mobile (pinch to zoom, drag to pan)
     const touchRef = useRef<{
         startTouches: { x: number; y: number }[];
         startScale: number;
@@ -1065,7 +1012,6 @@ export function GraphCanvas() {
         }));
 
         if (touches.length >= 2 && startTouches.length >= 2) {
-            // Pinch to zoom
             const currentDist = Math.hypot(touches[1].x - touches[0].x, touches[1].y - touches[0].y);
             const pinchScale = currentDist / touchRef.current.lastPinchDist;
             
@@ -1074,7 +1020,6 @@ export function GraphCanvas() {
             
             const newScale = Math.max(0.25, Math.min(3, viewState.scale * pinchScale));
             
-            // Zoom centered on pinch point
             const worldBefore = screenToWorld(centerX, centerY);
             const worldAfterX = centerX / newScale + viewState.offsetX;
             const worldAfterY = centerY / newScale + viewState.offsetY;
@@ -1087,7 +1032,6 @@ export function GraphCanvas() {
             
             touchRef.current.lastPinchDist = currentDist;
         } else if (touches.length === 1 && startTouches.length >= 1) {
-            // Single finger pan
             const dx = touches[0].x - startTouches[0].x;
             const dy = touches[0].y - startTouches[0].y;
             
@@ -1103,7 +1047,6 @@ export function GraphCanvas() {
         touchRef.current = null;
     }, []);
 
-    // Add touch listeners
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -1121,7 +1064,6 @@ export function GraphCanvas() {
         };
     }, [handleTouchStart, handleTouchMove, handleTouchEnd]);
 
-    // Zoom controls
     const zoomIn = useCallback(() => {
         setViewState(prev => ({
             ...prev,
@@ -1214,7 +1156,6 @@ export function GraphCanvas() {
                 onDoubleClick={handleDoubleClick}
             />
 
-            {/* Zoom controls */}
             <div className="zoom-controls">
                 <button onClick={zoomIn} title="Zoom in (+)" aria-label="Zoom in">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1243,7 +1184,6 @@ export function GraphCanvas() {
                 </button>
             </div>
 
-            {/* Onboarding hint - shows briefly */}
             {nodes.length > 0 && showHint && !isPosterMode && !reducedMotion && (
                 <div className="canvas-hint">
                     <span>Scroll to zoom • Drag to pan • Click to select</span>

@@ -40,7 +40,6 @@ function saveAuthToken(token: string | null, remember: boolean): void {
 
 /** What the import in flight is doing, shown in the empty frame while it loads. */
 export interface ImportStatus {
-    /** Repo or file being read. */
     name: string;
     /** Commits found so far (0 while the count is unknown). */
     found: number;
@@ -69,45 +68,26 @@ export function formatMomentDate(moment: Moment): string {
     return new Date(moment.untilMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** View modes for visualization */
 export type ViewMode = 'inspect' | 'poster' | 'calendar';
 
-/** Layout modes for graph positioning */
 export type LayoutMode = 'vertical' | 'horizontal' | 'radial';
 
-/** Application state */
 interface GraphState {
-    /** Current repository graph */
     graph: RepoGraph | null;
-    /** Positioned nodes for rendering */
     nodes: PositionedNode[];
-    /** Edges between nodes */
     edges: CommitEdge[];
-    /** Currently selected commit SHA */
     selectedId: string | null;
-    /** Current view mode */
     viewMode: ViewMode;
-    /** Current layout mode */
     layoutMode: LayoutMode;
-    /** Current theme ID */
     themeId: ThemeId;
-    /** Current theme */
     theme: Theme;
-    /** Background style for graph */
     backgroundStyle: BackgroundStyle;
-    /** Whether reduced motion is preferred */
     reducedMotion: boolean;
-    /** Whether keyboard help overlay is visible */
     showHelp: boolean;
-    /** Whether commit details modal is open */
     showDetails: boolean;
-    /** Whether teaching overlay is visible */
     showTeaching: boolean;
-    /** Loading state */
     isLoading: boolean;
-    /** Error message if any */
     error: string | null;
-    /** Whether the current repo may have more commits to load */
     hasMoreCommits: boolean;
     /** Current repo path for reloading (e.g., "owner/repo") */
     currentRepoPath: string | null;
@@ -119,89 +99,52 @@ interface GraphState {
     importStatus: ImportStatus | null;
     /** The earlier moment being captured, or null for the repo as it is now. */
     moment: Moment | null;
-    /** Current repo provider (GitHub/GitLab/Bitbucket) */
     currentRepoProvider: 'github' | 'gitlab' | 'bitbucket' | null;
-    /** Optional auth token for imports */
     authToken: string | null;
-    /** Number of commits currently loaded */
     loadedCommitCount: number;
-    /** Custom title for poster mode */
     posterTitle: string;
-    /** Whether to show timeline ruler in poster mode */
     showTimeline: boolean;
-    /** Whether to show datelines on the canvas */
     showDatelines: boolean;
-    /** Optional poster subtitle */
     posterSubtitle: string;
-    /** Whether to show watermark */
     showWatermark: boolean;
-    /** Whether to show signature with date */
     showSignature: boolean;
-    /** Whether to show heatmap overlay */
     showHeatmap: boolean;
     /** Structured poster/art studio configuration (template, palette, encoding, size, seed…) */
     posterConfig: PosterConfig;
 }
 
-/** Store actions */
 interface GraphActions {
-    /** Set the repository graph */
     setGraph: (graph: RepoGraph) => void;
-    /** Clear the current graph */
     clearGraph: () => void;
-    /** Select a commit by SHA */
     selectCommit: (id: string | null) => void;
-    /** Navigate to next commit in current lane */
     navigateNext: () => void;
-    /** Navigate to previous commit in current lane */
     navigatePrev: () => void;
-    /** Navigate to adjacent lane */
     navigateLane: (direction: 'up' | 'down') => void;
-    /** Set view mode */
     setViewMode: (mode: ViewMode) => void;
-    /** Set layout mode */
     setLayoutMode: (mode: LayoutMode) => void;
-    /** Set background style */
     setBackgroundStyle: (style: BackgroundStyle) => void;
-    /** Set theme */
     setTheme: (themeId: ThemeId) => void;
-    /** Toggle reduced motion */
     setReducedMotion: (enabled: boolean) => void;
-    /** Toggle help overlay */
     toggleHelp: () => void;
-    /** Toggle details modal */
     toggleDetails: () => void;
-    /** Toggle teaching overlay */
     toggleTeaching: () => void;
-    /** Set loading state */
     setLoading: (loading: boolean) => void;
-    /** Set error */
     setError: (error: string | null) => void;
-    /** Set current repo path for potential reload */
     setRepoPath: (path: string | null, provider: 'github' | 'gitlab' | 'bitbucket' | null, hasMore: boolean) => void;
     /** Record which demo dataset is active (for shareable demo permalinks). */
     setCurrentDemo: (demo: string | null) => void;
-    /** Record the name of a locally opened folder or archive. */
     setSourceName: (name: string | null) => void;
     /** Report import progress (null clears it). */
     setImportStatus: (status: ImportStatus | null) => void;
     /** Choose an earlier moment to capture (null for now). */
     setMoment: (moment: Moment | null) => void;
-    /** Set auth token for imports */
     setAuthToken: (token: string | null, remember?: boolean) => void;
-    /** Set poster title */
     setPosterTitle: (title: string) => void;
-    /** Set poster subtitle */
     setPosterSubtitle: (subtitle: string) => void;
-    /** Toggle watermark */
     toggleWatermark: () => void;
-    /** Toggle signature */
     toggleSignature: () => void;
-    /** Toggle heatmap overlay */
     toggleHeatmap: () => void;
-    /** Toggle timeline ruler */
     toggleTimeline: () => void;
-    /** Toggle date guide lines on the canvas */
     toggleDatelines: () => void;
     /** Replace the entire poster config (e.g. from a permalink). */
     setPosterConfig: (config: PosterConfig) => void;
@@ -213,7 +156,6 @@ interface GraphActions {
     zoomIn: () => void;
     zoomOut: () => void;
     resetView: () => void;
-    /** Register zoom callbacks from GraphCanvas */
     registerZoomCallbacks: (callbacks: { zoomIn: () => void; zoomOut: () => void; resetView: () => void }) => void;
 }
 

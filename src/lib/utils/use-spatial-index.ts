@@ -24,10 +24,6 @@ export interface SpatialIndexConfig {
     radialCenter?: { x: number; y: number };
 }
 
-/**
- * Hook that maintains a spatial index of nodes for efficient queries.
- * Rebuilds automatically when nodes or layout config changes.
- */
 export function useSpatialIndex(
     nodes: PositionedNode[],
     config: SpatialIndexConfig
@@ -42,7 +38,6 @@ export function useSpatialIndex(
         return map;
     }, [nodes]);
 
-    // Calculate node position in world coordinates
     const getNodeWorldPos = useCallback((node: PositionedNode): { x: number; y: number } => {
         const rowIndex = nodeRowMap.get(node.id) ?? 0;
         const {
@@ -72,20 +67,17 @@ export function useSpatialIndex(
                 y: center.y + radius * Math.sin(angle),
             };
         }
-        // Default: vertical layout
         return {
             x: paddingLeft + node.lane * laneWidth,
             y: paddingTop + rowIndex * rowHeight,
         };
     }, [nodeRowMap, config, nodes]);
 
-    // Build the spatial index
     const spatialIndex = useMemo(() => {
         if (nodes.length === 0) {
             return null;
         }
 
-        // Calculate bounds for the quadtree
         const maxLane = Math.max(...nodes.map(n => n.lane), 0);
         const { laneWidth, rowHeight } = config;
         
@@ -105,7 +97,6 @@ export function useSpatialIndex(
             width = maxRadius * 2 + padding * 2;
             height = maxRadius * 2 + padding * 2;
         } else {
-            // Vertical layout
             width = (maxLane + 1) * laneWidth + padding * 2;
             height = nodes.length * rowHeight + padding * 2;
         }
@@ -119,7 +110,6 @@ export function useSpatialIndex(
 
         const qt = new Quadtree<PositionedNode>(bounds);
 
-        // Insert all nodes with their world positions
         for (const node of nodes) {
             const pos = getNodeWorldPos(node);
             qt.insert(pos.x, pos.y, node);
@@ -154,35 +144,23 @@ export function useSpatialIndex(
         return spatialIndex.queryRange(paddedViewport).map(item => item.data);
     }, [spatialIndex]);
 
-    /**
-     * Hit test: find node at a world position
-     */
     const hitTestWorld = useCallback((worldX: number, worldY: number, radius: number = 25): PositionedNode | null => {
         if (!spatialIndex) return null;
         return spatialIndex.queryRadius(worldX, worldY, radius);
     }, [spatialIndex]);
 
-    /**
-     * Get the world position of a node by ID
-     */
     const getPosition = useCallback((nodeId: string): { x: number; y: number } | null => {
         return positionsMap.get(nodeId) ?? null;
     }, [positionsMap]);
 
     return {
-        /** Query nodes visible in a viewport */
         queryViewport,
-        /** Hit test at a world position */
         hitTestWorld,
-        /** Get world position of a node */
         getPosition,
         /** Get world position of a node (for use in render loop) */
         getNodeWorldPos,
-        /** Map of node ID to row index */
         nodeRowMap,
-        /** Pre-computed positions map */
         positionsMap,
-        /** Number of indexed nodes */
         indexedCount: spatialIndex?.size() ?? 0,
     };
 }
