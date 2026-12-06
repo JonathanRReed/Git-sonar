@@ -3,9 +3,6 @@ import { buildRepoGraph } from './graph';
 import { unzlibSync, inflateSync, unzipSync } from 'fflate';
 import { debugLog, debugWarn, debugError } from '@lib/utils/debug';
 
-/**
- * Parse a GitHub repository URL and return owner/repo.
- */
 function parseGitHubUrl(url: string): { owner: string; repo: string } | null {
     const patterns = [
         /github\.com\/([^/]+)\/([^/]+?)(?:\.git)?(?:\/|$)/i,
@@ -57,9 +54,6 @@ export function parseGitLabProjectPath(urlOrPath: string): string | null {
     return segments.join('/');
 }
 
-/**
- * Parse a Bitbucket repository URL and return owner/repo.
- */
 function parseBitbucketUrl(url: string): { owner: string; repo: string } | null {
     const patterns = [
         /bitbucket\.org\/([^/]+)\/([^/]+?)(?:\.git)?(?:\/|$)/i,
@@ -74,13 +68,9 @@ function parseBitbucketUrl(url: string): { owner: string; repo: string } | null 
     return null;
 }
 
-/**
- * Options for Git repository import
- */
 export interface GitRepoImportOptions {
     /** Maximum number of commits to fetch (default: 1000) */
     maxCommits?: number;
-    /** Progress callback for loading status */
     onProgress?: (loaded: number, total: number | null) => void;
     /** Optional auth token (for rate limits/private repos) */
     authToken?: string;
@@ -141,7 +131,6 @@ export async function parseGitHubRepo(
     try {
         const headers = createGitHubHeaders(authToken);
 
-        // Fetch repository info for default branch
         const repoInfoRes = await fetch(
             `https://api.github.com/repos/${owner}/${repo}`,
             { headers }
@@ -163,7 +152,6 @@ export async function parseGitHubRepo(
         const repoInfo = await repoInfoRes.json() as { default_branch?: string };
         const defaultBranchFromApi = repoInfo.default_branch ?? null;
 
-        // Fetch branches
         const branchesRes = await fetch(
             `https://api.github.com/repos/${owner}/${repo}/branches?per_page=100`,
             { headers }
@@ -192,7 +180,6 @@ export async function parseGitHubRepo(
             }
         }
 
-        // Fetch commits with pagination
         let page = 1;
         const perPage = 100;
         const maxPages = maxCommits === Infinity ? 1000 : Math.ceil(maxCommits / perPage);
@@ -247,7 +234,6 @@ export async function parseGitHubRepo(
                 });
             }
 
-            // Report progress
             if (onProgress) {
                 onProgress(commits.size, null);
             }
@@ -339,9 +325,6 @@ async function addGitHubLineCounts(
     }
 }
 
-/**
- * Import a public Bitbucket repository using Bitbucket REST API.
- */
 export async function parseBitbucketRepo(
     urlOrPath: string,
     options: GitRepoImportOptions = {}
@@ -357,7 +340,6 @@ export async function parseBitbucketRepo(
     const refs = new Map<string, string>();
 
     try {
-        // Fetch repo info to get default branch
         const repoInfoRes = await fetch(
             `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}`,
             { headers: createBitbucketHeaders(authToken) }
@@ -423,7 +405,6 @@ export async function parseBitbucketRepo(
             nextUrl = data.next ?? null;
         }
 
-        // Fetch branches for refs
         const branchesRes = await fetch(
             `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/refs/branches?pagelen=100`,
             { headers: createBitbucketHeaders(authToken) }
@@ -479,7 +460,6 @@ export async function parseGitLabRepo(
     const encodedProjectPath = encodeURIComponent(projectPath);
 
     try {
-        // Fetch repository info first to get default branch
         const repoInfoRes = await fetch(
             `https://gitlab.com/api/v4/projects/${encodedProjectPath}`,
             { headers: createGitLabHeaders(authToken) }
@@ -498,7 +478,6 @@ export async function parseGitLabRepo(
         const repoInfo = await repoInfoRes.json() as { default_branch?: string };
         const defaultBranch = repoInfo.default_branch ?? 'main';
 
-        // Fetch commits with pagination
         let page = 1;
         const perPage = 100;
         const maxPages = maxCommits === Infinity ? 1000 : Math.ceil(maxCommits / perPage);
@@ -556,7 +535,6 @@ export async function parseGitLabRepo(
             page++;
         }
 
-        // Fetch branches for refs
         const branchesRes = await fetch(
             `https://gitlab.com/api/v4/projects/${encodedProjectPath}/repository/branches?per_page=100`,
             { headers: createGitLabHeaders(authToken) }
@@ -584,9 +562,6 @@ export async function parseGitLabRepo(
     }
 }
 
-/**
- * Parse a ZIP file containing a .git directory.
- */
 export async function parseGitZip(zipFile: File): Promise<RepoGraph> {
     const buffer = await zipFile.arrayBuffer();
     const files = unzipSync(new Uint8Array(buffer));
@@ -600,10 +575,8 @@ export async function parseGitZip(zipFile: File): Promise<RepoGraph> {
         // Skip directories (content is empty Uint8Array for dirs)
         if (content.length === 0 && entryPath.endsWith('/')) continue;
 
-        // Normalize path
         let normalizedPath = entryPath.replace(/\/+/g, '/');
         if (!normalizedPath.startsWith('.git') && !normalizedPath.startsWith('/.git')) {
-            // Check if it's inside a folder that contains .git
             const gitIdx = normalizedPath.indexOf('.git');
             if (gitIdx !== -1) {
                 normalizedPath = normalizedPath.slice(gitIdx);
@@ -618,7 +591,6 @@ export async function parseGitZip(zipFile: File): Promise<RepoGraph> {
     return parseFromFS(fs, '.');
 }
 
-/** One file from a folder the user opened: its path and a way to read it. */
 export interface GitFolderEntry {
     /** Path as the browser reports it, e.g. "my-repo/.git/HEAD". */
     path: string;
@@ -666,21 +638,15 @@ export async function parseGitFolder(entries: GitFolderEntry[]): Promise<RepoGra
     return parseFromFS(fs, '.');
 }
 
-/**
- * Parse git history from a virtual filesystem using manual git object parsing.
- */
 async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
     const commits = new Map<string, CommitNode>();
     const refs = new Map<string, string>();
     const packedRefs = new Map<string, string>();
 
-    // Load pack index for packed objects
     const packIndex = await loadPackIndex(fs);
 
-    // Read HEAD info
     const headInfo = await readHeadInfo(fs);
 
-    // Read packed-refs
     const packedText = await readTextFile(fs, '.git/packed-refs');
     if (packedText) {
         for (const [ref, sha] of parsePackedRefs(packedText)) {
@@ -691,13 +657,11 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
         }
     }
 
-    // Read loose refs from .git/refs/heads/
     const looseRefs = await readLooseRefs(fs);
     for (const [name, sha] of looseRefs) {
         refs.set(name, sha);
     }
 
-    // Resolve HEAD if it points to a ref
     if (headInfo && headInfo.ref && !headInfo.sha) {
         const looseSha = await readTextFile(fs, `.git/${headInfo.ref}`);
         headInfo.sha = looseSha?.trim() || packedRefs.get(headInfo.ref) || null;
@@ -716,7 +680,6 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
         throw new Error('No .git/HEAD found. Your ZIP likely excluded hidden .git files. Create the ZIP with "zip -r git-export.zip .git".');
     }
 
-    // Determine default branch
     let defaultBranch = 'main';
     if (headInfo?.ref?.startsWith('refs/heads/')) {
         const headBranch = headInfo.ref.replace('refs/heads/', '');
@@ -729,13 +692,11 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
         else defaultBranch = Array.from(refs.keys())[0] || 'main';
     }
 
-    // Get starting ref
     const defaultRef = refs.get(defaultBranch) || Array.from(refs.values())[0];
     if (!defaultRef) {
         throw new Error('No commits found in repository');
     }
 
-    // Walk all commits from all branch heads
     const visited = new Set<string>();
     const toVisit: string[] = Array.from(refs.values());
     const failedReads: string[] = [];
@@ -756,7 +717,6 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
             const parsed = parseCommitObject(commitData.data);
             if (!parsed) continue;
 
-            // Find branch hints for this commit
             const branchHints: string[] = [];
             for (const [name, sha] of refs) {
                 if (sha === oid) {
@@ -775,7 +735,6 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
 
             commits.set(oid, node);
 
-            // Queue parents for visiting
             for (const parent of parsed.parents) {
                 if (!visited.has(parent)) {
                     toVisit.push(parent);
@@ -786,7 +745,6 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
         }
     }
 
-    // Log failed reads for debugging
     if (failedReads.length > 0) {
         debugWarn('Git Import', `Could not read ${failedReads.length} objects:`, failedReads.slice(0, 5));
         debugWarn('Git Import', `Pack index has ${packIndex?.offsets.size || 0} objects`);
@@ -799,9 +757,6 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
     return buildRepoGraph(commits, refs, defaultBranch);
 }
 
-/**
- * Read loose refs from .git/refs/heads/
- */
 async function readLooseRefs(fs: MemoryFS): Promise<Map<string, string>> {
     const refs = new Map<string, string>();
     try {
@@ -818,15 +773,11 @@ async function readLooseRefs(fs: MemoryFS): Promise<Map<string, string>> {
     return refs;
 }
 
-/**
- * Read a git object (loose or packed)
- */
 async function readGitObject(
     fs: MemoryFS,
     oid: string,
     packIndex: PackIndex | null
 ): Promise<{ type: string; data: Uint8Array } | null> {
-    // Try loose object first
     const loosePath = `.git/objects/${oid.slice(0, 2)}/${oid.slice(2)}`;
     try {
         const compressed = await fs.readFile(loosePath);
@@ -846,7 +797,6 @@ async function readGitObject(
         // Not a loose object, try pack
     }
 
-    // Try packed object
     if (packIndex) {
         return readPackedObject(fs, oid, packIndex);
     }
@@ -871,7 +821,6 @@ async function loadPackIndex(fs: MemoryFS): Promise<PackIndex | null> {
         
         if (idxFiles.length === 0 || packFiles.length === 0) return null;
 
-        // Merge all pack indices
         const allOffsets = new Map<string, { packPath: string; offset: number }>();
         
         for (const idxFile of idxFiles) {
@@ -914,7 +863,6 @@ function parsePackIndex(data: Uint8Array): Map<string, number> {
     const offsets = new Map<string, number>();
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     
-    // Check for v2 header
     const magic = view.getUint32(0);
     if (magic !== 0xff744f63) {
         // v1 format - not commonly used anymore
@@ -928,14 +876,12 @@ function parsePackIndex(data: Uint8Array): Map<string, number> {
     const fanoutEnd = 8 + 256 * 4;
     const totalObjects = view.getUint32(fanoutEnd - 4);
     
-    // SHA table starts after fanout
     const shaTableStart = fanoutEnd;
     const shaTableEnd = shaTableStart + totalObjects * 20;
     
     // CRC table (skip)
     const crcTableEnd = shaTableEnd + totalObjects * 4;
     
-    // Offset table (4-byte offsets)
     const offsetTableStart = crcTableEnd;
     const offsetTableEnd = offsetTableStart + totalObjects * 4;
     
@@ -943,13 +889,11 @@ function parsePackIndex(data: Uint8Array): Map<string, number> {
     const largeOffsetTableStart = offsetTableEnd;
     
     for (let i = 0; i < totalObjects; i++) {
-        // Read SHA
         const shaOffset = shaTableStart + i * 20;
         const sha = Array.from(data.slice(shaOffset, shaOffset + 20))
             .map(b => b.toString(16).padStart(2, '0'))
             .join('');
         
-        // Read offset (4 bytes)
         const offset32 = view.getUint32(offsetTableStart + i * 4);
         
         // Check MSB - if set, this is an index into the 64-bit offset table
@@ -969,9 +913,6 @@ function parsePackIndex(data: Uint8Array): Map<string, number> {
     return offsets;
 }
 
-/**
- * Read an object from a pack file
- */
 async function readPackedObject(
     fs: MemoryFS,
     oid: string,
@@ -988,7 +929,6 @@ async function readPackedObject(
         }
     }
     
-    // Fallback to simple offset lookup
     const offset = packIndex.offsets.get(oid);
     if (offset === undefined) return null;
 
@@ -1017,9 +957,6 @@ function inflatePackData(data: Uint8Array): Uint8Array {
     return inflateSync(data);
 }
 
-/**
- * Read a single object from pack data at given offset
- */
 function readPackObject(
     packData: Uint8Array,
     offset: number,
@@ -1032,7 +969,6 @@ function readPackObject(
     // Prevent infinite recursion
     if (depth > 50) return null;
     
-    // Bounds check
     if (offset < 0 || offset >= packData.length) return null;
     
     try {
@@ -1080,7 +1016,6 @@ function readPackObject(
             pos += 20;
             const deltaData = inflatePackData(packData.subarray(pos));
             
-            // Need to find base object
             const baseOffset = packIndex.offsets.get(baseOid);
             if (baseOffset === undefined) {
                 // Base object not in this pack - might be a loose object or in another pack
@@ -1103,9 +1038,6 @@ function readPackObject(
     }
 }
 
-/**
- * Apply a git delta to a base object
- */
 function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
     let pos = 0;
     
@@ -1117,7 +1049,6 @@ function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
         shift += 7;
     } while (byte & 0x80);
     
-    // Read result size
     let resultSize = 0;
     shift = 0;
     do {
@@ -1132,7 +1063,6 @@ function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
     while (pos < delta.length) {
         const cmd = delta[pos++];
         if (cmd & 0x80) {
-            // Copy from base
             let copyOffset = 0;
             let copySize = 0;
             if (cmd & 0x01) copyOffset |= delta[pos++];
@@ -1146,7 +1076,6 @@ function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
             result.set(base.slice(copyOffset, copyOffset + copySize), resultPos);
             resultPos += copySize;
         } else if (cmd > 0) {
-            // Insert new data
             result.set(delta.slice(pos, pos + cmd), resultPos);
             pos += cmd;
             resultPos += cmd;
@@ -1156,9 +1085,6 @@ function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
     return result;
 }
 
-/**
- * Parse a commit object's content
- */
 function parseCommitObject(data: Uint8Array): {
     parents: string[];
     authorName: string;
@@ -1250,7 +1176,6 @@ interface MemoryFSPromises {
 
 interface MemoryFS {
     promises: MemoryFSPromises;
-    // Direct methods for our internal use
     readFile(path: string): Promise<Uint8Array>;
     writeFile(path: string, data: Uint8Array): Promise<void>;
     readdir(path: string): Promise<string[]>;
@@ -1261,7 +1186,6 @@ function createMemoryFS(): MemoryFS {
     const dirs = new Set<string>(['.', '.git']);
 
     const normalizePath = (p: string): string => {
-        // Remove leading ./ and / prefixes, trailing slashes, and normalize multiple slashes
         return p.replace(/^(?:\.\/)+/, '').replace(/^\/+/, '').replace(/\/+$/, '').replace(/\/+/g, '/');
     };
 

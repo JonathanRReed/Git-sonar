@@ -11,7 +11,6 @@ export function LiveRegion() {
     const regionRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        // Only announce if selection changed
         if (selectedId === prevIdRef.current) return;
         prevIdRef.current = selectedId;
 
@@ -20,7 +19,6 @@ export function LiveRegion() {
         const commit = graph.commits.get(selectedId);
         if (!commit) return;
 
-        // Build announcement
         const lane = graph.lanes.get(selectedId) ?? 0;
         const parentCount = commit.parents.length;
         const relativeTime = getRelativeTime(commit.authoredAt);
@@ -39,7 +37,6 @@ export function LiveRegion() {
         announcement += `, ${branch}`;
         announcement += `. ${commit.messageSubject}`;
 
-        // Update live region
         regionRef.current.textContent = announcement;
     }, [selectedId, graph]);
 

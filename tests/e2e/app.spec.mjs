@@ -44,7 +44,6 @@ async function loadApp(page) {
     await page.waitForLoadState('networkidle');
 }
 
-/** Load the small branching sample straight into the History view. */
 async function loadBranchingDemo(page) {
     await page.goto('/app?demo=branching&view=inspect');
     await expect(page.getByRole('heading', { name: 'Commits' })).toBeVisible({ timeout: 8000 });
@@ -74,11 +73,9 @@ test.describe('Git Sonar app', () => {
         await page.goto('/');
         const label = page.locator('.salon__label').first();
         await expect(label).toBeVisible();
-        // Each piece is a real rendered poster image + a remix permalink.
         await expect(page.locator('.salon__piece img').first()).toBeVisible();
         await expect(label).toHaveAttribute('href', /\/app\?demo=showcase&view=poster#p=/);
         await label.click();
-        // Lands in the studio with the sample repo loaded and a live preview.
         await expect(page.locator('.ps-canvas')).toBeVisible({ timeout: 8000 });
         await expect(page.locator('.app-repo')).toHaveText('Project Atlas');
     });
@@ -123,13 +120,11 @@ test.describe('Git Sonar app', () => {
     test('keyboard shortcuts work', async ({ page }) => {
         await loadBranchingDemo(page);
         
-        // Press ? to open help
         await page.keyboard.press('?');
         const helpDialog = page.getByRole('dialog', { name: 'Keyboard Shortcuts' });
         await expect(helpDialog).toBeVisible();
         await expect(helpDialog).toHaveJSProperty('open', true);
         
-        // Press Escape to close
         await page.keyboard.press('Escape');
         await expect(page.getByRole('heading', { name: 'Keyboard Shortcuts' })).not.toBeVisible();
     });
@@ -137,32 +132,25 @@ test.describe('Git Sonar app', () => {
     test('search filters commits', async ({ page }) => {
         await loadBranchingDemo(page);
         
-        // Focus search with / key
         await page.keyboard.press('/');
         await expect(page.getByPlaceholder('Search commits...')).toBeFocused();
         
-        // Type a search query
         await page.keyboard.type('initial');
-        // Should filter the list
         await expect(page.getByRole('listbox', { name: 'Commit list' })).toBeVisible();
     });
 
     test('poster studio renders a preview and exports', async ({ page }) => {
         await loadBranchingDemo(page);
 
-        // Switch to the studio from the header.
         await page.getByRole('button', { name: 'Poster', exact: true }).click();
 
-        // The studio preview canvas and the style rail should appear.
         await expect(page.locator('.ps-canvas')).toBeVisible({ timeout: 5000 });
         await expect(page.getByRole('button', { name: /Flow field/ })).toBeVisible();
 
-        // Switching styles should keep the preview mounted and mark the pick.
         await page.getByRole('button', { name: /Flow field/ }).click();
         await expect(page.locator('.ps-canvas')).toBeVisible();
         await expect(page.getByRole('button', { name: /Flow field/ })).toHaveAttribute('aria-pressed', 'true');
 
-        // Shuffling deals a second roll into the tray, and undo takes it back.
         await expect(page.locator('.ps-vars button')).toHaveCount(1);
         await page.getByRole('button', { name: 'Shuffle the composition' }).click();
         await expect(page.locator('.ps-vars button')).toHaveCount(2);
@@ -253,7 +241,6 @@ test.describe('Git Sonar app', () => {
     test('theme selector changes colors', async ({ page }) => {
         await loadBranchingDemo(page);
         
-        // Change theme (the inspect-mode theme selector in the controls bar)
         const themeSelect = page.locator('#theme-select');
         await themeSelect.selectOption('github');
         

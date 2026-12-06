@@ -23,7 +23,6 @@ function build(ctx: TemplateContext): Scene {
     const texts: SceneText[] = [];
     const scale = typeScale(width * 0.045, 1.33);
 
-    // KEY ART — top ~60%
     const artBox: Box = {
         x: margin,
         y: height * 0.05,
@@ -45,7 +44,6 @@ function build(ctx: TemplateContext): Scene {
         hero.glow = 1;
     }
 
-    // TITLE — cinematic, centered in the lower-middle band
     const titleBandY = height * 0.7;
     const title = (options.title || options.repoName || 'UNTITLED').toUpperCase();
     const titleLines = wrapText(title, 14, 2);
@@ -56,7 +54,6 @@ function build(ctx: TemplateContext): Scene {
         }));
     });
 
-    // Tagline / subtitle
     const subY = titleBandY + titleSize * titleLines.length * 0.92 + scale(-0.4);
     const tagline = options.subtitle || defaultTagline(signals);
     if (tagline) {
@@ -65,7 +62,6 @@ function build(ctx: TemplateContext): Scene {
         }));
     }
 
-    // BILLING BLOCK — tiny condensed all-caps at the very bottom
     const billing = billingLines(ctx);
     // Honesty: when the graph was downsampled, say so rather than implying the
     // art shows all N commits.

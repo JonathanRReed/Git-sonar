@@ -17,7 +17,6 @@ export function repoDisplayName(
     return 'Untitled repo';
 }
 
-/** Turn an archive or folder name into a tidy source name. */
 export function cleanSourceName(name: string): string {
     const cleaned = name
         .replace(/\.(zip|json)$/i, '')

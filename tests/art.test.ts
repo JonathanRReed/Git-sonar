@@ -112,7 +112,6 @@ describe('poster sizes', () => {
         expect(p18.wPx).toBeLessThan(p18.hPx);
         const p24 = resolvePosterSize('24x36', 'portrait', 1, 0.66);
         expect(p24.wPx).toBeLessThan(p24.hPx);
-        // Landscape swaps.
         const land = resolvePosterSize('18x24', 'landscape', 1, 0.75);
         expect(land.wPx).toBeGreaterThan(land.hPx);
         expect(sizeAspect('18x24', 'portrait', 1)).toBeCloseTo(18 / 24, 2);
@@ -154,13 +153,11 @@ describe('poster config permalink', () => {
         expect(local.reproducible).toBe(false);
         expect(local.url).toContain('#p=');
         expect(local.url).not.toContain('github=');
-        // Round-trips back to the same config.
         const hash = local.url.split('#p=')[1];
         expect(decodePosterConfig(hash)?.template).toBe('pulsar');
     });
 
     it('coerces hostile/stale fields so a bad permalink can never crash the renderer', () => {
-        // Simulate a stale/hand-edited config with invalid enum values.
         const hostile = encodePosterConfig(makePosterConfig({
             // @ts-expect-error intentionally invalid for the test
             themeId: 'not-a-theme', size: 'bogus', layout: 'sideways', paletteMood: 'rainbow', dpi: 99,
@@ -170,7 +167,6 @@ describe('poster config permalink', () => {
         expect(THEME_IDS).toContain(decoded.themeId);
         expect(decoded.size).toBe('native');
         expect(decoded.layout).toBe('vertical');
-        // And it must render without throwing.
         expect(() => renderPoster(makeGraph(), decoded, 'demo')).not.toThrow();
     });
 
@@ -202,7 +198,6 @@ describe('robustness on hostile / large input', () => {
         const s = deriveArtSignals(graph);
         expect(s.perDay.length).toBeLessThanOrEqual(20000);
         expect(Number.isFinite(s.firstCommitMs)).toBe(true);
-        // Every template must render without throwing and stay bounded.
         for (const template of TEMPLATE_LIST) {
             const cfg = makePosterConfig({ template: template.id, title: 'Big' });
             const result = renderPoster(graph, cfg, 'big');
@@ -245,13 +240,10 @@ describe('poster renderer → SVG', () => {
             const svg = sceneToSVG(result.scene);
             expect(svg.startsWith('<svg')).toBe(true);
             expect(svg).toContain('</svg>');
-            // every node coordinate is finite and sized
             expect(result.scene.nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y) && n.r > 0)).toBe(true);
-            // every stroke point is finite
             expect(
                 result.scene.strokes.every((s) => s.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)))
             ).toBe(true);
-            // text present (title/billing/caption)
             expect(result.scene.texts.length).toBeGreaterThan(0);
         }
     });

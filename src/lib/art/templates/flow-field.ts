@@ -52,11 +52,9 @@ function build(ctx: TemplateContext): Scene {
     const maxChurn = Math.max(1, signals.maxChurn);
     const authorCount = Math.max(1, signals.authorCount);
 
-    // Map each ranked author to a stable index for hue assignment.
     const authorIndex = new Map<string, number>();
     signals.rankedAuthors.forEach((a, i) => authorIndex.set(a.name, i));
 
-    // --- Build particle seeds -------------------------------------------------
     const seeds: Seed[] = [];
 
     // 1) One seed per commit, placed by (t, lane) so the artwork still encodes
@@ -72,7 +70,6 @@ function build(ctx: TemplateContext): Scene {
         const laneU = maxLane > 0 ? n.lane / maxLane : 0.5;
         seeds.push({
             u: t,
-            // Spread lanes across the vertical band, jittered by noise for organic feel.
             v: 0.12 + 0.76 * laneU + 0.06 * noise2D(t * 7, laneU * 7),
             churn,
             authorIdx: authorIndex.get(n.commit.authorName) ?? 0,
@@ -95,7 +92,6 @@ function build(ctx: TemplateContext): Scene {
         });
     }
 
-    // --- Trace each seed through the flow field -------------------------------
     const strokes: SceneStroke[] = [];
     const baseW = Math.max(1, Math.min(width, height) * 0.0022) * encoding.weightScale;
 
@@ -136,11 +132,9 @@ function build(ctx: TemplateContext): Scene {
         });
     }
 
-    // --- Minimal elegant typography -------------------------------------------
     const texts: SceneText[] = [];
     const scale = typeScale(width * 0.05, 1.25);
 
-    // Title — bottom-left, sitting in the reserved margin band.
     const title = (options.title || options.repoName || 'flow field').toString();
     // Syne is wide: about 0.78 em a capital, so long names step down to fit.
     const titleSize = Math.min(scale(0.2), (right - left) / (title.length * 0.78 + 1));
@@ -149,7 +143,6 @@ function build(ctx: TemplateContext): Scene {
         color: palette.fg, align: 'start', spacing: width * 0.004,
     }));
 
-    // Subtitle / tagline directly under the title.
     const tagline = options.subtitle
         || `${signals.commitCount} commits · ${signals.authorCount} authors`;
     texts.push(text(tagline, left, bottom + scale(-1.2) + scale(-1.6), {

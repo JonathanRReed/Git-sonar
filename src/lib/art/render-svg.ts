@@ -44,7 +44,6 @@ function num(n: number): string {
     return (Math.round(n * 100) / 100).toString();
 }
 
-/** Build a path `d` from a polyline with the requested interpolation. */
 function pathD(points: Vec2[], curve: SceneEdge['curve'] | 'smooth-stroke', closed = false): string {
     if (points.length === 0) return '';
     if (points.length === 1) return `M ${num(points[0].x)} ${num(points[0].y)}`;
@@ -75,7 +74,6 @@ function pathD(points: Vec2[], curve: SceneEdge['curve'] | 'smooth-stroke', clos
         }
         return closed ? d + ' Z' : d;
     }
-    // straight polyline
     let d = `M ${num(points[0].x)} ${num(points[0].y)}`;
     for (let i = 1; i < points.length; i++) d += ` L ${num(points[i].x)} ${num(points[i].y)}`;
     return closed ? d + ' Z' : d;
@@ -149,7 +147,6 @@ export function sceneToSVG(scene: Scene, opts: SvgRenderOptions = {}): string {
     parts.push(`<title>${esc(a11yTitle)}</title>`);
     if (opts.desc) parts.push(`<desc>${esc(opts.desc)}</desc>`);
 
-    // defs
     parts.push('<defs>');
     if (background.kind === 'gradient') {
         const angle = ((background.angle ?? 135) * Math.PI) / 180;
@@ -179,7 +176,6 @@ export function sceneToSVG(scene: Scene, opts: SvgRenderOptions = {}): string {
             `<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="${num(background.grain)}"/></feComponentTransfer><feComposite operator="over" in2="SourceGraphic"/></filter>`
         );
     }
-    // soft glow for halos
     parts.push('<filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="6"/></filter>');
     const styleBits: string[] = [];
     // Inline the real faces (base64 TTF) so a downloaded SVG keeps its type on
@@ -201,7 +197,6 @@ export function sceneToSVG(scene: Scene, opts: SvgRenderOptions = {}): string {
     if (styleBits.length) parts.push(`<style>${styleBits.join('')}</style>`);
     parts.push('</defs>');
 
-    // background
     if (background.kind === 'solid' || background.kind === 'grid') {
         parts.push(`<rect width="100%" height="100%" fill="${background.color ?? '#000'}"/>`);
     } else if (background.kind === 'gradient') {
@@ -213,7 +208,6 @@ export function sceneToSVG(scene: Scene, opts: SvgRenderOptions = {}): string {
 
     const anim = opts.animate ? (opts.animateDuration ?? 3.5) : 0;
 
-    // generative under-layer strokes
     if (scene.strokes.length) {
         parts.push('<g fill="none" stroke-linecap="round" stroke-linejoin="round">');
         scene.strokes.forEach((s, i) => {
@@ -233,7 +227,6 @@ export function sceneToSVG(scene: Scene, opts: SvgRenderOptions = {}): string {
         parts.push('</g>');
     }
 
-    // node halos
     const glowing = scene.nodes.filter((n) => (n.glow ?? 0) > 0.01);
     if (glowing.length) {
         parts.push('<g>');
@@ -270,7 +263,6 @@ export function sceneToSVG(scene: Scene, opts: SvgRenderOptions = {}): string {
         parts.push('</g>');
     }
 
-    // frame
     if (scene.frame) {
         const f = scene.frame;
         parts.push(
@@ -278,7 +270,6 @@ export function sceneToSVG(scene: Scene, opts: SvgRenderOptions = {}): string {
         );
     }
 
-    // overlays
     if (background.vignette) parts.push(`<rect width="100%" height="100%" fill="url(#vig)"/>`);
     if (background.grain) parts.push(`<rect width="100%" height="100%" filter="url(#grain)" opacity="0.5"/>`);
 

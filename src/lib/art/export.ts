@@ -178,7 +178,6 @@ export async function posterToPDFBlob(graph: RepoGraph, cfg: PosterConfig, repoN
     return doc.output('blob');
 }
 
-/** Trigger a file download for a blob/string. */
 export function downloadBlob(blob: Blob, filename: string): void {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -271,7 +270,6 @@ export function posterPermalink(cfg: PosterConfig, source?: PermalinkSource, bas
     return { url: `${origin}?${params.toString()}#p=${encoded}`, reproducible };
 }
 
-// ---- canvas helpers (OffscreenCanvas when available) ----
 function makeCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
     if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
     const c = document.createElement('canvas');

@@ -96,7 +96,6 @@ export function renderPoster(graph: RepoGraph, cfg: PosterConfig, repoName?: str
     };
 
     let scene = template.build(ctx);
-    // Themes with a wash fade the sheet from its paper colour into a second one.
     if (theme.wash && scene.background.kind === 'solid' && scene.background.color === palette.bg) {
         scene = {
             ...scene,
@@ -132,7 +131,6 @@ function formatStableDate(ms: number): string {
     }
 }
 
-/** Map every scene color through the CMYK-safe chroma clamp. */
 function applyPrintSafe(scene: Scene): Scene {
     const fix = (c: string) => printSafeColor(c);
     const nodes: SceneNode[] = scene.nodes.map((n) => ({ ...n, fill: fix(n.fill), stroke: n.stroke ? fix(n.stroke) : n.stroke }));

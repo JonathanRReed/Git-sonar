@@ -9,9 +9,6 @@ import {
 } from '@lib/git/graph';
 import type { CommitNode } from '@lib/git/types';
 
-/**
- * Create a simple commit for testing.
- */
 function createCommit(
     id: string,
     parents: string[] = [],

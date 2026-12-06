@@ -66,7 +66,6 @@ export function CommitFilters({ filters, onFiltersChange }: CommitFiltersProps) 
 
     return (
         <div className="commit-filters">
-            {/* Author Filter */}
             <div className="filter-group">
                 <label className="filter-label">
                     <User size={12} />
@@ -107,7 +106,6 @@ export function CommitFilters({ filters, onFiltersChange }: CommitFiltersProps) 
                 </div>
             </div>
 
-            {/* Branch Filter */}
             <div className="filter-group">
                 <label className="filter-label">
                     <GitBranch size={12} />
@@ -147,7 +145,6 @@ export function CommitFilters({ filters, onFiltersChange }: CommitFiltersProps) 
                 </div>
             </div>
 
-            {/* Date Range Filter */}
             <div className="filter-group filter-group--date">
                 <label className="filter-label">
                     <Calendar size={12} />

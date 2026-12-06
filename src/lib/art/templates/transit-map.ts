@@ -59,7 +59,6 @@ function build(ctx: TemplateContext): Scene {
     const indexOf = new Map<string, number>();
     ordered.forEach((n, i) => indexOf.set(n.id, i));
 
-    // ---- the route: a line that doubles back across the sheet -------------
     const artX = margin;
     const artW = width - margin * 2;
     const artTop = height * 0.235;
@@ -186,7 +185,6 @@ function build(ctx: TemplateContext): Scene {
         strokes.push(line(`link-${e.from.slice(0, 7)}-${e.to.slice(0, 7)}`, [from, to], colorOf(side), lineW));
     }
 
-    // ---- stations ----------------------------------------------------------
     const { kept } = sampleNodes(ordered, graph.defaultHead, 220);
     const stationR = lineW * 0.6;
     for (const n of kept) {
@@ -208,7 +206,6 @@ function build(ctx: TemplateContext): Scene {
         });
     }
 
-    // Termini.
     if (count > 0) {
         const first = route.at(0);
         const last = route.at(route.length);
@@ -222,7 +219,6 @@ function build(ctx: TemplateContext): Scene {
         }));
     }
 
-    // ---- title and legend --------------------------------------------------
     const title = titleOf(ctx);
     const titleSize = Math.min(width * 0.1, ((width - margin * 2) / Math.max(5, title.length)) * 1.75);
     texts.push(text(title, margin, margin + titleSize * 0.8, { font: fontStack(TITLE_FONT), size: titleSize, weight: 700, color: palette.fg, spacing: -titleSize * 0.02 }));

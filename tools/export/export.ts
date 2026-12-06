@@ -59,11 +59,9 @@ async function getRepoName(): Promise<string> {
     try {
         const result = await $`git remote get-url origin`.text();
         const url = result.trim();
-        // Extract repo name from URL
         const match = url.match(/\/([^/]+?)(?:\.git)?$/);
         return match ? match[1] : 'unknown';
     } catch {
-        // Fall back to directory name
         const cwd = process.cwd();
         return cwd.split('/').pop() ?? 'unknown';
     }
@@ -126,7 +124,6 @@ async function getCommits(options: ExportOptions): Promise<RawCommit[]> {
         });
     }
 
-    // Get stats if requested
     if (options.includeStats) {
         console.log('Fetching file stats (this may take a moment)...');
 
@@ -155,7 +152,6 @@ async function main() {
 
     console.log('🔍 Git Sonar Export Tool\n');
 
-    // Check if we're in a git repo
     try {
         await $`git rev-parse --git-dir`.quiet();
     } catch {

@@ -28,17 +28,13 @@ export interface ArtSignals {
     commitCount: number;
     authorCount: number;
     mergeCount: number;
-    /** Distinct branch heads. */
     branchCount: number;
-    /** Highest number of lanes active at once. */
     maxConcurrentLanes: number;
-    /** Longest chain of single-parent commits. */
     longestLinearRun: number;
 
     firstCommitMs: number;
     lastCommitMs: number;
     timeSpanMs: number;
-    /** Calendar year of the first commit. */
     firstYear: number;
     lastYear: number;
 
@@ -52,7 +48,6 @@ export interface ArtSignals {
     dayOfWeek: number[];
     /** Index into perDay of the most active day. */
     busiestDayIndex: number;
-    /** Peak commits in any single day. */
     peakDayCount: number;
 
     /** Shannon entropy of author distribution normalized to 0..1. */
@@ -61,7 +56,6 @@ export interface ArtSignals {
     authorGini: number;
     rankedAuthors: RankedAuthor[];
 
-    /** Contiguous high-activity windows. */
     bursts: BurstWindow[];
     longestStreakDays: number;
     longestGapDays: number;
@@ -98,7 +92,6 @@ function gini(counts: number[]): number {
     return (2 * cumWeighted) / (n * total) - (n + 1) / n;
 }
 
-/** Compute the longest run of single-parent (linear) commits over topo order. */
 function longestLinearRun(graph: RepoGraph): number {
     let best = 0;
     let run = 0;
@@ -115,7 +108,6 @@ function longestLinearRun(graph: RepoGraph): number {
     return best;
 }
 
-/** Estimate the max number of lanes occupied simultaneously. */
 function maxConcurrentLanes(graph: RepoGraph): number {
     let max = 0;
     for (const lane of graph.lanes.values()) {
@@ -265,7 +257,6 @@ export function deriveArtSignals(graph: RepoGraph): ArtSignals {
     };
 }
 
-/** A short human label for the busiest period (used in poster captions). */
 export function describeBusiestPeriod(signals: ArtSignals): string {
     if (!signals.peakDayCount) return '';
     const day = new Date(signals.firstCommitMs + signals.busiestDayIndex * DAY_MS);

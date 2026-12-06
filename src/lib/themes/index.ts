@@ -1,9 +1,3 @@
-/**
- * Theme Definitions for Git Sonar
- * 
- * Includes Rosé Pine, GitHub Dark, Nord, and Dracula themes.
- */
-
 import type { Theme, ThemeColors } from '@lib/git/types';
 
 export type { Theme, ThemeColors };
@@ -35,10 +29,6 @@ const ROSE_PINE_NIGHT: Theme = {
     },
 };
 
-/**
- * Rosé Pine Dawn (Light) Theme
- * A fresh, light mode variant.
- */
 const ROSE_PINE_DAWN: Theme = {
     id: 'dawn',
     name: 'Rosé Pine Dawn',
@@ -62,10 +52,6 @@ const ROSE_PINE_DAWN: Theme = {
     },
 };
 
-/**
- * GitHub Dark Theme
- * Inspired by GitHub's dark mode color palette.
- */
 const GITHUB_DARK: Theme = {
     id: 'github',
     name: 'GitHub Dark',
@@ -89,10 +75,6 @@ const GITHUB_DARK: Theme = {
     },
 };
 
-/**
- * Nord Theme
- * Inspired by Nord color palette - an arctic, north-bluish color palette.
- */
 const NORD: Theme = {
     id: 'nord',
     name: 'Nord',
@@ -116,10 +98,6 @@ const NORD: Theme = {
     },
 };
 
-/**
- * Dracula Theme
- * Inspired by the Dracula color palette.
- */
 const DRACULA: Theme = {
     id: 'dracula',
     name: 'Dracula',
@@ -406,9 +384,6 @@ const THEME_STORAGE_KEY = 'git-sonar-theme';
 
 export const DEFAULT_THEME: ThemeId = 'night';
 
-/**
- * Get the saved theme ID from localStorage.
- */
 export function getSavedTheme(): ThemeId {
     if (typeof window === 'undefined') return DEFAULT_THEME;
 
@@ -424,9 +399,6 @@ export function getSavedTheme(): ThemeId {
     return DEFAULT_THEME;
 }
 
-/**
- * Save the theme ID to localStorage.
- */
 export function saveTheme(themeId: ThemeId): void {
     if (typeof window === 'undefined') return;
 
