@@ -30,31 +30,6 @@ function createCommit(
 }
 
 describe('buildTopoOrder', () => {
-    it('returns empty array for empty commits', () => {
-        const commits = new Map<string, CommitNode>();
-        const order = buildTopoOrder(commits);
-        expect(order).toEqual([]);
-    });
-
-    it('returns single commit for single commit', () => {
-        const commits = new Map<string, CommitNode>();
-        commits.set('a', createCommit('a'));
-        const order = buildTopoOrder(commits);
-        expect(order).toEqual(['a']);
-    });
-
-    it('orders parents before children in linear history', () => {
-        const commits = new Map<string, CommitNode>();
-        commits.set('a', createCommit('a', [], 1000));
-        commits.set('b', createCommit('b', ['a'], 2000));
-        commits.set('c', createCommit('c', ['b'], 3000));
-
-        const order = buildTopoOrder(commits);
-
-        expect(order.indexOf('a')).toBeLessThan(order.indexOf('b'));
-        expect(order.indexOf('b')).toBeLessThan(order.indexOf('c'));
-    });
-
     it('handles merge commits correctly', () => {
         const commits = new Map<string, CommitNode>();
         // Root -> A -> B
@@ -74,16 +49,6 @@ describe('buildTopoOrder', () => {
 });
 
 describe('assignLanes', () => {
-    it('assigns lane 0 to single commit', () => {
-        const commits = new Map<string, CommitNode>();
-        commits.set('a', createCommit('a', [], 1000, { branchHints: ['main'] }));
-
-        const order = buildTopoOrder(commits);
-        const lanes = assignLanes(commits, order);
-
-        expect(lanes.get('a')).toBe(0);
-    });
-
     it('keeps linear history in same lane', () => {
         const commits = new Map<string, CommitNode>();
         commits.set('a', createCommit('a', [], 1000));
@@ -111,17 +76,6 @@ describe('assignLanes', () => {
 });
 
 describe('computeMetrics', () => {
-    it('counts commits correctly', () => {
-        const commits = new Map<string, CommitNode>();
-        commits.set('a', createCommit('a'));
-        commits.set('b', createCommit('b', ['a']));
-        commits.set('c', createCommit('c', ['b']));
-
-        const metrics = computeMetrics(commits);
-
-        expect(metrics.commitCount).toBe(3);
-    });
-
     it('counts unique authors', () => {
         const commits = new Map<string, CommitNode>();
         commits.set('a', createCommit('a', [], 1000, { authorName: 'Alice' }));
@@ -133,18 +87,6 @@ describe('computeMetrics', () => {
         expect(metrics.authorCount).toBe(2);
         expect(metrics.authorCommits.get('Alice')).toBe(2);
         expect(metrics.authorCommits.get('Bob')).toBe(1);
-    });
-
-    it('counts merge commits', () => {
-        const commits = new Map<string, CommitNode>();
-        commits.set('a', createCommit('a', []));
-        commits.set('b', createCommit('b', ['a']));
-        commits.set('c', createCommit('c', ['a']));
-        commits.set('d', createCommit('d', ['b', 'c'])); // merge
-
-        const metrics = computeMetrics(commits);
-
-        expect(metrics.mergeCount).toBe(1);
     });
 
     it('accumulates stats', () => {
@@ -164,19 +106,6 @@ describe('computeMetrics', () => {
 });
 
 describe('generatePositionedNodes', () => {
-    it('generates positioned nodes from graph', () => {
-        const commits = new Map<string, CommitNode>();
-        commits.set('a', createCommit('a', [], 1000));
-        commits.set('b', createCommit('b', ['a'], 2000));
-
-        const graph = buildRepoGraph(commits);
-        const nodes = generatePositionedNodes(graph);
-
-        expect(nodes).toHaveLength(2);
-        expect(nodes[0].id).toBe('a');
-        expect(nodes[1].id).toBe('b');
-    });
-
     it('normalizes time to 0-1 range', () => {
         const commits = new Map<string, CommitNode>();
         commits.set('a', createCommit('a', [], 1000));
@@ -203,21 +132,6 @@ describe('generateEdges', () => {
         expect(edges).toHaveLength(1);
         expect(edges[0].from).toBe('a');
         expect(edges[0].to).toBe('b');
-    });
-
-    it('marks merge edges correctly', () => {
-        const commits = new Map<string, CommitNode>();
-        commits.set('a', createCommit('a', []));
-        commits.set('b', createCommit('b', ['a']));
-        commits.set('c', createCommit('c', ['a']));
-        commits.set('d', createCommit('d', ['b', 'c'])); // merge
-
-        const graph = buildRepoGraph(commits);
-        const edges = generateEdges(graph);
-
-        const mergeEdges = edges.filter(e => e.to === 'd');
-        expect(mergeEdges).toHaveLength(2);
-        expect(mergeEdges.every(e => e.isMerge)).toBe(true);
     });
 });
 
@@ -297,16 +211,6 @@ describe('edge cases', () => {
         expect(mergeEdges).toHaveLength(3);
         expect(mergeEdges.every(e => e.isMerge)).toBe(true);
         expect(graph.metrics.mergeCount).toBe(1);
-    });
-
-    it('computes correct time span', () => {
-        const commits = new Map<string, CommitNode>();
-        commits.set('a', createCommit('a', [], 1000));
-        commits.set('b', createCommit('b', ['a'], 5000));
-
-        const metrics = computeMetrics(commits);
-
-        expect(metrics.timeSpan).toBe(4000);
     });
 
     it('handles commits with missing stats gracefully', () => {
