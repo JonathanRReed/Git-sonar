@@ -55,7 +55,6 @@ export function buildShowcaseGraph(seed = 0xC0FFEE, trunkLen = 70): RepoGraph {
         return id;
     };
 
-    // Root + a trunk with periodic feature branches that merge back.
     lastMain = add([], 'main');
     for (let i = 0; i < trunkLen; i++) {
         lastMain = add([lastMain], 'main');
@@ -65,7 +64,6 @@ export function buildShowcaseGraph(seed = 0xC0FFEE, trunkLen = 70): RepoGraph {
             const len = 2 + Math.floor(rnd() * 5);
             const branch = `feature/${BRANCH_NAMES[(n + i) % BRANCH_NAMES.length]}`;
             for (let k = 0; k < len; k++) tip = add([tip], branch);
-            // Merge back into main.
             lastMain = add([lastMain, tip], 'main');
         }
     }

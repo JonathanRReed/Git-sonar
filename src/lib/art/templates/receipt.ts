@@ -33,7 +33,6 @@ function build(ctx: TemplateContext): Scene {
     const ink = dark ? palette.bg : palette.fg;
     const head = (graph.defaultHead || graph.topoOrder[graph.topoOrder.length - 1] || '0000000').toString();
 
-    // ---- what is on the receipt --------------------------------------------
     const rows: Row[] = [];
     const title = titleOf(ctx).toUpperCase();
     rows.push({ kind: 'center', text: title.length > 18 ? `${title.slice(0, 17)}…` : title, bold: true, big: true });
@@ -77,7 +76,6 @@ function build(ctx: TemplateContext): Scene {
     rows.push({ kind: 'center', text: head.slice(0, 7) });
     if (options.showWatermark) rows.push({ kind: 'center', text: CREDIT });
 
-    // ---- the paper, sized to its contents -----------------------------------
     const units = rows.reduce((n, r) => n + (r.kind === 'barcode' ? 3 : r.kind === 'center' && r.big ? 1.9 : r.kind === 'gap' ? 0.6 : 1), 0);
     const maxPaperH = height * 0.9;
     let paperW = width * 0.62;
@@ -97,7 +95,6 @@ function build(ctx: TemplateContext): Scene {
     const py = (height - paperH) / 2;
     const tooth = paperW / 36;
 
-    // Torn edges top and bottom; the roll decides how ragged.
     const edge = (y: number, dir: 1 | -1): Vec2[] => {
         const pts: Vec2[] = [];
         for (let i = 0; i <= 36; i++) {
@@ -110,7 +107,6 @@ function build(ctx: TemplateContext): Scene {
     strokes.push(poly('shadow', outline.map((p) => ({ x: p.x + drop, y: p.y + drop * 1.4 })), withAlpha('#000000', dark ? 0.45 : 0.16)));
     strokes.push(poly('paper', outline, paper));
 
-    // ---- print it ------------------------------------------------------------
     const left = px + paperW * 0.08;
     const right = px + paperW * 0.92;
     const mid = px + paperW / 2;
@@ -132,7 +128,6 @@ function build(ctx: TemplateContext): Scene {
             texts.push(text(r.right, right, y + lh * 0.7, { font, size: fs, weight: r.bold ? 600 : 400, color: ink, align: 'end' }));
             y += lh;
         } else {
-            // Barcode: bar and gap widths come from the head commit's hash.
             const barH = lh * 2.4;
             const digits = head.replace(/[^0-9a-f]/gi, '').padEnd(40, '0').slice(0, 40);
             const widths = [...digits].map((ch) => 1 + (parseInt(ch, 16) % 4));

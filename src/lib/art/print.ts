@@ -21,15 +21,12 @@ export interface PrintSpec {
     /** Trim size in inches (orientation-resolved). */
     widthIn: number;
     heightIn: number;
-    /** Target print resolution. */
     dpi: number;
     /** Bleed per side in inches. */
     bleedIn: number;
-    /** Human size label. */
     sizeName: string;
     /** Always sRGB — browsers cannot truly produce CMYK; the print RIP converts. */
     colorSpace: 'sRGB';
-    /** Whether the chosen color is gamut-nudged for print. */
     printSafe: boolean;
 }
 
@@ -56,7 +53,6 @@ export interface PrintValidation {
     warnings: string[];
 }
 
-/** Surface print-readiness warnings for the UI before any order/export. */
 export function validatePrintSpec(cfg: PosterConfig): PrintValidation {
     const spec = getPrintSpec(cfg);
     const warnings: string[] = [];

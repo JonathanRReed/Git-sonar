@@ -91,7 +91,6 @@ export function playDice(): void {
     }
 }
 
-/** A rubber stamp coming down on paper. */
 export function playStamp(): void {
     const ac = audio();
     if (!ac) return;
@@ -100,7 +99,6 @@ export function playStamp(): void {
     burst(ac, t, 700, 0.07, 0.4);
 }
 
-/** A light tap, for picking a frame sample up off the counter. */
 export function playTap(): void {
     const ac = audio();
     if (!ac) return;

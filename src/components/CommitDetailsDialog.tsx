@@ -23,7 +23,6 @@ export function CommitDetailsDialog() {
         }
     }, [showDetails, commit]);
 
-    // Handle escape key
     useEffect(() => {
         const dialog = dialogRef.current;
         if (!dialog) return;
@@ -75,7 +74,6 @@ export function CommitDetailsDialog() {
         }
     };
 
-    // Get lane color for styling
     const lane = graph?.lanes.get(commit.id) ?? 0;
     const laneColors = [
         theme.colors.foam,

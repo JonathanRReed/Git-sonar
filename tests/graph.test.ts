@@ -9,9 +9,6 @@ import {
 } from '@lib/git/graph';
 import type { CommitNode } from '@lib/git/types';
 
-/**
- * Create a simple commit for testing.
- */
 function createCommit(
     id: string,
     parents: string[] = [],
@@ -140,7 +137,7 @@ describe('computeMetrics', () => {
         commits.set('a', createCommit('a', []));
         commits.set('b', createCommit('b', ['a']));
         commits.set('c', createCommit('c', ['a']));
-        commits.set('d', createCommit('d', ['b', 'c'])); // merge
+        commits.set('d', createCommit('d', ['b', 'c']));
 
         const metrics = computeMetrics(commits);
 
@@ -210,7 +207,7 @@ describe('generateEdges', () => {
         commits.set('a', createCommit('a', []));
         commits.set('b', createCommit('b', ['a']));
         commits.set('c', createCommit('c', ['a']));
-        commits.set('d', createCommit('d', ['b', 'c'])); // merge
+        commits.set('d', createCommit('d', ['b', 'c']));
 
         const graph = buildRepoGraph(commits);
         const edges = generateEdges(graph);

@@ -1,8 +1,3 @@
-/**
- * The front desk: one question ("Which repo are we hanging?"), one box, and an
- * empty frame that fills with commits while the repo is read.
- */
-
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type SubmitEvent } from 'react';
 import { formatMomentDate, makeMoment, useGraphStore } from '@lib/store/graph-store';
 import { snapshotGraphAt } from '@lib/git/graph';
@@ -22,7 +17,6 @@ interface GitFolderEntry {
   read: () => Promise<ArrayBuffer>;
 }
 
-/** Cut a freshly read history back to the chosen moment, if there is one. */
 function asOfMoment(graph: RepoGraph): RepoGraph {
   const moment = useGraphStore.getState().moment;
   return moment ? snapshotGraphAt(graph, moment.untilMs) : graph;

@@ -27,9 +27,6 @@ async function hashEmail(email: string): Promise<string> {
     }
 }
 
-/**
- * Parse a raw commit from the export format into a CommitNode.
- */
 async function parseRawCommit(raw: RawCommit): Promise<CommitNode> {
     return {
         id: raw.sha,
@@ -48,9 +45,6 @@ async function parseRawCommit(raw: RawCommit): Promise<CommitNode> {
     };
 }
 
-/**
- * Validate the structure of a GitSonarExport.
- */
 function validateExport(data: unknown): data is GitSonarExport {
     if (typeof data !== 'object' || data === null) return false;
 
@@ -73,9 +67,6 @@ function validateExport(data: unknown): data is GitSonarExport {
     return true;
 }
 
-/**
- * Import a local gitsonar.json export file and build a RepoGraph.
- */
 export async function importLocalExport(jsonString: string): Promise<RepoGraph> {
     const data = JSON.parse(jsonString);
 
@@ -83,7 +74,6 @@ export async function importLocalExport(jsonString: string): Promise<RepoGraph> 
         throw new Error('Invalid gitsonar.json format');
     }
 
-    // Parse all commits
     const commits = new Map<string, CommitNode>();
     const parsePromises = data.commits.map(async (raw) => {
         const node = await parseRawCommit(raw);
@@ -95,7 +85,6 @@ export async function importLocalExport(jsonString: string): Promise<RepoGraph> 
         commits.set(id, node);
     }
 
-    // Build refs map
     const refs = new Map<string, string>();
     if (data.refs) {
         for (const [name, sha] of Object.entries(data.refs)) {
@@ -103,7 +92,6 @@ export async function importLocalExport(jsonString: string): Promise<RepoGraph> 
         }
     }
 
-    // Build and return the full graph
     return buildRepoGraph(commits, refs, data.defaultBranch);
 }
 
@@ -125,7 +113,6 @@ export function generateDemoGraph(): RepoGraph {
 
     const commits = new Map<string, CommitNode>();
 
-    // Root commit
     commits.set('a1b2c3d', {
         id: 'a1b2c3d',
         parents: [],
@@ -135,7 +122,6 @@ export function generateDemoGraph(): RepoGraph {
         branchHints: ['main'],
     });
 
-    // Main branch commits
     commits.set('b2c3d4e', {
         id: 'b2c3d4e',
         parents: ['a1b2c3d'],
@@ -156,7 +142,6 @@ export function generateDemoGraph(): RepoGraph {
         branchHints: ['main'],
     });
 
-    // Feature branch
     commits.set('d4e5f6g', {
         id: 'd4e5f6g',
         parents: ['c3d4e5f'],
@@ -176,7 +161,6 @@ export function generateDemoGraph(): RepoGraph {
         branchHints: ['feature-x'],
     });
 
-    // Meanwhile on main
     commits.set('f6g7h8i', {
         id: 'f6g7h8i',
         parents: ['c3d4e5f'],
@@ -197,7 +181,6 @@ export function generateDemoGraph(): RepoGraph {
         branchHints: ['main'],
     });
 
-    // Merge feature-x into main
     commits.set('h8i9j0k', {
         id: 'h8i9j0k',
         parents: ['g7h8i9j', 'e5f6g7h'],
@@ -207,7 +190,6 @@ export function generateDemoGraph(): RepoGraph {
         branchHints: ['main'],
     });
 
-    // More main commits
     commits.set('i9j0k1l', {
         id: 'i9j0k1l',
         parents: ['h8i9j0k'],
@@ -228,7 +210,6 @@ export function generateDemoGraph(): RepoGraph {
         branchHints: ['main'],
     });
 
-    // Another feature branch
     commits.set('k1l2m3n', {
         id: 'k1l2m3n',
         parents: ['j0k1l2m'],
@@ -258,7 +239,6 @@ export function generateDemoGraph(): RepoGraph {
         branchHints: ['feature-y'],
     });
 
-    // Merge feature-y
     commits.set('n4o5p6q', {
         id: 'n4o5p6q',
         parents: ['l2m3n4o', 'm3n4o5p'],
@@ -268,7 +248,6 @@ export function generateDemoGraph(): RepoGraph {
         branchHints: ['main'],
     });
 
-    // Latest commit
     commits.set('o5p6q7r', {
         id: 'o5p6q7r',
         parents: ['n4o5p6q'],

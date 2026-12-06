@@ -50,7 +50,6 @@ export const FONT_FILES: FontFileSpec[] = [
     { key: 'Unbounded', family: 'Unbounded', weight: 700, spec: 'Unbounded:wght@700', file: 'Unbounded-700' },
 ];
 
-/** The font files needed to render the given template font keys. */
 export function fontFilesForKeys(keys: string[]): FontFileSpec[] {
     const set = new Set(keys);
     return FONT_FILES.filter((f) => set.has(f.key));

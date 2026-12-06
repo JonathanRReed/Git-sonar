@@ -54,7 +54,6 @@ function build(ctx: TemplateContext): Scene {
     // 40–70 band so sparse repos still read as a dense, full plot.
     const rows = Math.max(40, Math.min(70, 28 + signals.commitCount));
 
-    // Centered stack inside the middle ~64% width, wide top/bottom margins.
     const stackW = width * 0.64;
     const stackX = (width - stackW) / 2;
     const stackTop = height * 0.16;
@@ -77,7 +76,7 @@ function build(ctx: TemplateContext): Scene {
     // down the stack, giving every ridge a distinct silhouette.
     for (let r = 0; r < rows; r++) {
         const rowFrac = rows > 1 ? r / (rows - 1) : 0;
-        const baseY = stackTop + r * rowGap + rowGap; // baseline of this ridge
+        const baseY = stackTop + r * rowGap + rowGap;
         const phase = r * 7; // decorrelate noise per row
 
         const pts: Vec2[] = [];
@@ -93,13 +92,11 @@ function build(ctx: TemplateContext): Scene {
             const idx = Math.min(samples - 1, Math.floor((u + rowFrac * 0.35) % 1 * samples));
             const activity = profile[idx] / peak; // 0..1
 
-            // Organic detail: layered simplex noise + a touch of seeded jitter.
             const n1 = noise2D(u * 3.5 + phase, rowFrac * 4.0);
             const n2 = noise2D(u * 9.0 - phase, rowFrac * 2.0 + 11);
             const wiggle = (n1 * 0.6 + n2 * 0.4) * (0.35 + encoding.turbulence * 0.5);
             const jitter = (rng() - 0.5) * 0.04;
 
-            // Amplitude: guaranteed baseline + data-driven peak, all windowed.
             const amp = (baseAmp + (activity + Math.max(0, wiggle) + jitter) * maxAmp * 0.9) * window;
             const y = baseY - Math.max(0, amp);
             pts.push({ x, y: clamp(y, 0, height) });
@@ -139,14 +136,12 @@ function build(ctx: TemplateContext): Scene {
         });
     }
 
-    // --- Minimal type: thin title block top, repo caption bottom. ---------
     const title = (options.title || options.repoName || 'PULSAR').toString().toUpperCase();
     texts.push(text(title, width / 2, stackTop - scale(-1.4), {
         font: fontStack(TITLE_FONT), size: scale(-1.2), weight: 600,
         color: withAlpha(ink, 0.92), align: 'middle', spacing: width * 0.012,
     }));
 
-    // Footer caption — repo + span, very small, the only "data" on the page.
     const spanLabel = signals.timeSpanMs > 0
         ? `${formatDate(signals.firstCommitMs)} TO ${formatDate(signals.lastCommitMs)}`.toUpperCase()
         : `${signals.commitCount} COMMITS`;

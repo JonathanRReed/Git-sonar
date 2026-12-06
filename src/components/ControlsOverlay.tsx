@@ -6,7 +6,6 @@ import { THEMES } from '@lib/themes';
 import type { BackgroundStyle } from '@lib/git/types';
 import { generateShareableUrl, copyToClipboard, type ShareableState } from '@lib/utils/url-state';
 
-// Categorized shortcuts with icons for visual guide
 const SHORTCUT_CATEGORIES = [
     {
         name: 'Navigation',
@@ -154,7 +153,6 @@ export function ControlsOverlay() {
         window.setTimeout(() => setExportStatus(null), 2600);
     }, []);
 
-    // Handle keyboard navigation
     const handleKeyDown = useCallback(
         (e: KeyboardEvent) => {
             // Don't capture if user is typing in an input (except for / which focuses search)
@@ -164,7 +162,6 @@ export function ControlsOverlay() {
                 e.target instanceof HTMLSelectElement ||
                 (e.target instanceof HTMLElement && e.target.isContentEditable)
             ) {
-                // Escape to blur from input
                 if (e.key === 'Escape') {
                     (e.target as HTMLElement).blur();
                 }
@@ -367,11 +364,9 @@ export function ControlsOverlay() {
         }
     }, [currentRepoPath, currentRepoProvider, authToken, setLoading, setError, setGraph]);
 
-    // Handle share link generation
     const handleShareLink = useCallback(async () => {
         const state: ShareableState = {};
 
-        // Add repository info
         if (currentRepoPath && currentRepoProvider) {
             if (currentRepoProvider === 'github') state.github = currentRepoPath;
             else if (currentRepoProvider === 'gitlab') state.gitlab = currentRepoPath;
@@ -395,7 +390,6 @@ export function ControlsOverlay() {
 
         return (
             <>
-                {/* Bottom controls bar */}
                 <div className="controls-bar">
                     <div className="layout-selector">
                         <label htmlFor="layout-select">Layout</label>
@@ -476,7 +470,6 @@ export function ControlsOverlay() {
                         </select>
                     </div>
 
-                    {/* Share link button */}
                     {currentRepoPath && (
                         <button
                             type="button"
@@ -664,7 +657,6 @@ export function ControlsOverlay() {
                     )}
                 </div>
 
-            {/* Teaching overlay */}
             {showTeaching && (
                 <OverlayDialog
                     labelledBy="teaching-title"
@@ -703,7 +695,6 @@ export function ControlsOverlay() {
                 </OverlayDialog>
             )}
 
-            {/* Help overlay */}
             {showHelp && (
                 <OverlayDialog
                     labelledBy="help-title"

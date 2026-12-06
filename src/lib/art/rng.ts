@@ -40,7 +40,6 @@ export function makeRng(seedSource: string | number): RNG {
     return mulberry32(seed);
 }
 
-/** Convenience helpers over an RNG. */
 export function rangeOf(rng: RNG, min: number, max: number): number {
     return min + (max - min) * rng();
 }

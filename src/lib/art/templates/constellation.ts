@@ -54,7 +54,6 @@ function build(ctx: TemplateContext): Scene {
     const clusters = Array.from({ length: groups }, (_, g) => {
         const row = Math.floor(g / cols);
         const colInRow = g % cols;
-        // The last row may be short; centre it.
         const inRow = row === rows - 1 ? groups - row * cols : cols;
         const offset = ((cols - inRow) * cellW) / 2;
         return {
@@ -75,14 +74,12 @@ function build(ctx: TemplateContext): Scene {
         const c = clusters[g];
         c.count++;
         groupOf.set(n.id, g);
-        // Long along the cluster's axis, narrow across it.
         const along = gaussian(rng) * spread * 1.7;
         const across = gaussian(rng) * spread * 0.62;
         const px = clampTo(c.x + along * Math.cos(c.angle) - across * Math.sin(c.angle), sky.x, sky.x + sky.w);
         const py = clampTo(c.y + along * Math.sin(c.angle) + across * Math.cos(c.angle), sky.y, sky.y + sky.h);
         placed.set(n.id, { x: px, y: py });
 
-        // Brightness/size from churn when available, otherwise gentle variation.
         const add = n.commit.stats?.additions ?? 0;
         const del = n.commit.stats?.deletions ?? 0;
         const churn = add + del;
@@ -117,7 +114,6 @@ function build(ctx: TemplateContext): Scene {
         head.shape = 'star';
     }
 
-    // --- Constellation lines: faint parent→child connectors -----------------
     const sceneEdges: SceneEdge[] = [];
     for (const e of edges) {
         const from = placed.get(e.from);
@@ -136,7 +132,6 @@ function build(ctx: TemplateContext): Scene {
         });
     }
 
-    // Name each constellation after its month, as star charts do.
     const groupMs = signals.timeSpanMs / groups;
     clusters.forEach((c, g) => {
         if (c.count === 0) return;
@@ -164,7 +159,6 @@ function build(ctx: TemplateContext): Scene {
         });
     }
 
-    // --- Title + caption in the lower band ----------------------------------
     const title = (options.title || options.repoName || 'Untitled').toString();
     const titleSize = title.length > 22 ? scale(1.0) : scale(1.7);
     const titleY = height * 0.84;
@@ -172,7 +166,6 @@ function build(ctx: TemplateContext): Scene {
         font: fontStack(TITLE_FONT), size: titleSize, weight: 600, color: palette.fg, align: 'middle', spacing: width * 0.003,
     }));
 
-    // Subtitle / tagline in italic-feel serif.
     const tagline = options.subtitle || defaultTagline(signals);
     if (tagline) {
         texts.push(text(tagline, width / 2, titleY + titleSize * 0.78, {
@@ -180,7 +173,6 @@ function build(ctx: TemplateContext): Scene {
         }));
     }
 
-    // Caption: commit count + date range, mono, understated.
     const caption: string[] = [`${signals.commitCount} STARS`];
     if (signals.authorCount > 0) caption.push(`${signals.authorCount} HANDS`);
     if (signals.timeSpanMs > 0) {
@@ -201,7 +193,6 @@ function build(ctx: TemplateContext): Scene {
         height,
         background: {
             kind: 'gradient',
-            // Deep night sky: a touch lighter at center, dark at the rim.
             color: adjustLightness(palette.bg, 0.03),
             color2: adjustLightness(palette.bg, -0.04),
             angle: 90,
@@ -216,7 +207,6 @@ function build(ctx: TemplateContext): Scene {
     };
 }
 
-/** A short fallback tagline when no subtitle is supplied. */
 function defaultTagline(signals: { commitCount: number; timeSpanMs: number }): string {
     const years = signals.timeSpanMs / (1000 * 60 * 60 * 24 * 365);
     if (years >= 1) {

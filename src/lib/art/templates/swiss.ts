@@ -45,7 +45,6 @@ function build(ctx: TemplateContext): Scene {
         font: fontStack(MONO_FONT), size: scale(-2.4), weight: 500, color: palette.accent, align: 'start', spacing: width * 0.004,
     }));
 
-    // Repo name — large flush-left, wrapped
     const title = (options.title || options.repoName || 'repository').toString();
     const titleLines = wrapText(title, 12, 3);
     const titleSize = scale(1.2);
@@ -55,7 +54,6 @@ function build(ctx: TemplateContext): Scene {
         }));
     });
 
-    // Subtitle
     if (options.subtitle) {
         const sy = margin + scale(0.6) + titleSize * (titleLines.length + 0.7);
         texts.push(text(options.subtitle, margin, sy, {
@@ -63,7 +61,6 @@ function build(ctx: TemplateContext): Scene {
         }));
     }
 
-    // Stats block bottom-left (data-print foregrounds the numbers)
     const stats: [string, string][] = [
         ['COMMITS', `${signals.commitCount}`],
         ['AUTHORS', `${signals.authorCount}`],
@@ -78,7 +75,6 @@ function build(ctx: TemplateContext): Scene {
         texts.push(text(row[1], margin, y + scale(-1), { font: fontStack(TITLE_FONT), size: scale(-0.6), weight: 700, color: palette.fg, align: 'start' }));
     });
 
-    // Date range footer
     if (signals.timeSpanMs > 0) {
         texts.push(text(`${formatDate(signals.firstCommitMs)} TO ${formatDate(signals.lastCommitMs)}`.toUpperCase(), width - margin, height - margin, {
             font: fontStack(MONO_FONT), size: scale(-3), weight: 500, color: palette.fgMuted, align: 'end', spacing: width * 0.002,

@@ -139,7 +139,6 @@ function drawStroke(ctx: Ctx2D, s: SceneStroke): void {
 export function renderSceneToCanvas(ctx: Ctx2D, scene: Scene): void {
     const { width, height, background } = scene;
 
-    // background
     if (background.kind === 'gradient') {
         const angle = ((background.angle ?? 135) * Math.PI) / 180;
         const cx = width / 2, cy = height / 2;

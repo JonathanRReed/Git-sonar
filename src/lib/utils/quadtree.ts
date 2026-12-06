@@ -38,40 +38,28 @@ class QuadtreeNode<T> {
         this.depth = depth;
     }
 
-    /**
-     * Insert an item into the quadtree
-     */
     insert(item: SpatialItem<T>): void {
-        // If item is outside bounds, skip
         if (!this.containsPoint(item.x, item.y)) {
             return;
         }
 
-        // If we have children, insert into the appropriate child
         if (this.children) {
             this.insertIntoChildren(item);
             return;
         }
 
-        // Add to this node's items
         this.items.push(item);
 
-        // Subdivide if we have too many items and haven't reached max depth
         if (this.items.length > MAX_ITEMS && this.depth < MAX_DEPTH) {
             this.subdivide();
         }
     }
 
-    /**
-     * Query all items within a rectangular region
-     */
     queryRange(range: Bounds, result: SpatialItem<T>[] = []): SpatialItem<T>[] {
-        // If range doesn't intersect this node's bounds, return empty
         if (!this.intersects(range)) {
             return result;
         }
 
-        // Add items in this node that are within the range
         for (const item of this.items) {
             if (
                 item.x >= range.x &&
@@ -83,7 +71,6 @@ class QuadtreeNode<T> {
             }
         }
 
-        // Recursively query children
         if (this.children) {
             for (const child of this.children) {
                 child.queryRange(range, result);
@@ -93,9 +80,6 @@ class QuadtreeNode<T> {
         return result;
     }
 
-    /**
-     * Find the nearest item to a point within a given radius
-     */
     queryRadius(x: number, y: number, radius: number): SpatialItem<T> | null {
         // Query a square region that contains the circle
         const range: Bounds = {
@@ -124,9 +108,6 @@ class QuadtreeNode<T> {
         return nearest;
     }
 
-    /**
-     * Get the total number of items in this subtree
-     */
     size(): number {
         let count = this.items.length;
         if (this.children) {
@@ -137,9 +118,6 @@ class QuadtreeNode<T> {
         return count;
     }
 
-    /**
-     * Clear all items from the quadtree
-     */
     clear(): void {
         this.items = [];
         this.children = null;
@@ -170,13 +148,12 @@ class QuadtreeNode<T> {
         const nextDepth = this.depth + 1;
 
         this.children = [
-            new QuadtreeNode<T>({ x, y, width: halfW, height: halfH }, nextDepth), // NW
-            new QuadtreeNode<T>({ x: x + halfW, y, width: halfW, height: halfH }, nextDepth), // NE
-            new QuadtreeNode<T>({ x, y: y + halfH, width: halfW, height: halfH }, nextDepth), // SW
-            new QuadtreeNode<T>({ x: x + halfW, y: y + halfH, width: halfW, height: halfH }, nextDepth), // SE
+            new QuadtreeNode<T>({ x, y, width: halfW, height: halfH }, nextDepth),
+            new QuadtreeNode<T>({ x: x + halfW, y, width: halfW, height: halfH }, nextDepth),
+            new QuadtreeNode<T>({ x, y: y + halfH, width: halfW, height: halfH }, nextDepth),
+            new QuadtreeNode<T>({ x: x + halfW, y: y + halfH, width: halfW, height: halfH }, nextDepth),
         ];
 
-        // Move existing items into children
         for (const item of this.items) {
             this.insertIntoChildren(item);
         }
@@ -232,25 +209,16 @@ export class Quadtree<T> {
         this.root = new QuadtreeNode<T>(bounds);
     }
 
-    /**
-     * Insert an item at a specific position
-     */
     insert(x: number, y: number, data: T): void {
         this.root.insert({ x, y, data });
     }
 
-    /**
-     * Bulk insert multiple items (more efficient than individual inserts)
-     */
     insertAll(items: Array<{ x: number; y: number; data: T }>): void {
         for (const item of items) {
             this.root.insert(item);
         }
     }
 
-    /**
-     * Query all items within a rectangular region
-     */
     queryRange(range: Bounds): SpatialItem<T>[] {
         return this.root.queryRange(range);
     }
@@ -264,31 +232,19 @@ export class Quadtree<T> {
         return result?.data ?? null;
     }
 
-    /**
-     * Get the total number of items in the quadtree
-     */
     size(): number {
         return this.root.size();
     }
 
-    /**
-     * Clear and rebuild the quadtree with new bounds
-     */
     rebuild(bounds: Bounds): void {
         this.bounds = bounds;
         this.root = new QuadtreeNode<T>(bounds);
     }
 
-    /**
-     * Clear all items from the quadtree
-     */
     clear(): void {
         this.root.clear();
     }
 
-    /**
-     * Get the bounds of this quadtree
-     */
     getBounds(): Bounds {
         return this.bounds;
     }

@@ -1,8 +1,3 @@
-/**
- * Small shared kit for the data-drawn templates (rings, transit, core sample,
- * weave, punch card, receipt): scene primitives and time bucketing.
- */
-
 import type { TemplateContext } from '../template';
 import type { SceneStroke, SceneText, Vec2 } from '../scene';
 
@@ -55,7 +50,6 @@ export function rect(id: string, x: number, y: number, w: number, h: number, fil
     return poly(id, [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }], fill, undefined, opacity);
 }
 
-/** An open polyline. */
 export function line(id: string, points: Vec2[], color: string, width: number, opacity = 1, smooth = false): SceneStroke {
     return { id, points, color, width, opacity, smooth };
 }

@@ -49,7 +49,6 @@ export interface SceneEdge {
     width: number;
     opacity: number;
     merge?: boolean;
-    /** How to interpolate between points. */
     curve?: 'line' | 'smooth' | 'bezierV' | 'bezierH';
 }
 
@@ -111,13 +110,11 @@ export interface Scene {
     edges: SceneEdge[];
     nodes: SceneNode[];
     texts: SceneText[];
-    /** Optional decorative border. */
     frame?: SceneFrame;
     /** Font families used, so the exporter can embed/await them. */
     fontsUsed?: string[];
 }
 
-/** Empty scene helper. */
 export function emptyScene(width: number, height: number, background: SceneBackground): Scene {
     return { width, height, background, strokes: [], edges: [], nodes: [], texts: [] };
 }
