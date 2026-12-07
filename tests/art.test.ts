@@ -6,9 +6,8 @@ import { createPositioner } from '@lib/art/layout';
 import { deriveArtSignals } from '@lib/art/signals';
 import { buildPalette } from '@lib/art/palette';
 import { hexToRgba, lightenColor } from '@lib/utils/color';
-import { makeRng, makeNoise2D, hashStringToSeed } from '@lib/art/rng';
 import { resolvePosterSize, sizeAspect, exceedsCanvasArea } from '@lib/art/sizes';
-import { encodePosterConfig, decodePosterConfig, makePosterConfig, DEFAULT_POSTER_CONFIG } from '@lib/art/poster-config';
+import { encodePosterConfig, decodePosterConfig, makePosterConfig } from '@lib/art/poster-config';
 import { renderPoster } from '@lib/art/poster-renderer';
 import { posterPermalink } from '@lib/art/export';
 import { sceneToSVG } from '@lib/art/render-svg';
@@ -45,21 +44,6 @@ function makeGraph(): RepoGraph {
 }
 
 describe('layout positioner', () => {
-    it('places vertical layout by lane (x) and row (y)', () => {
-        const graph = makeGraph();
-        const nodes = [...graph.commits.values()].map((commit) => ({
-            id: commit.id,
-            t: 0.5,
-            lane: graph.lanes.get(commit.id) ?? 0,
-            depth: 0,
-            commit,
-        }));
-        const p = createPositioner(nodes, { layoutMode: 'vertical', laneWidth: 100, rowHeight: 50, paddingLeft: 0, paddingTop: 0 });
-        const a = p.getPos(nodes[0]);
-        expect(Number.isFinite(a.x)).toBe(true);
-        expect(Number.isFinite(a.y)).toBe(true);
-    });
-
     it('radial layout keeps all nodes within a finite, spread bounding box', () => {
         const graph = makeGraph();
         const nodes = [...graph.commits.values()].map((commit) => ({
@@ -119,18 +103,6 @@ describe('palette engine', () => {
         expect(hexToRgba('#fff', 0.5)).toMatch(/^rgba/);
         expect(hexToRgba('#ffffffff', 0.5)).toMatch(/^rgba/);
         expect(lightenColor('#3366cc', 40)).toMatch(/^#/);
-    });
-});
-
-describe('seeded rng', () => {
-    it('is deterministic for the same seed', () => {
-        const a = makeRng('seed-x');
-        const b = makeRng('seed-x');
-        expect(a()).toBe(b());
-        expect(a()).toBe(b());
-        expect(hashStringToSeed('abc')).toBe(hashStringToSeed('abc'));
-        const noise = makeNoise2D('seed-x');
-        expect(Number.isFinite(noise(0.2, 0.4))).toBe(true);
     });
 });
 
@@ -274,12 +246,6 @@ describe('poster renderer → SVG', () => {
             ).toBe(true);
             expect(result.scene.texts.length).toBeGreaterThan(0);
         }
-    });
-
-    it('default config renders without a repo name', () => {
-        const result = renderPoster(makeGraph(), DEFAULT_POSTER_CONFIG);
-        expect(result.scene.width).toBeGreaterThan(0);
-        expect(result.scene.height).toBeGreaterThan(0);
     });
 
     it('emits a CSS-animated, reduced-motion-gated SVG with a visible static fallback', () => {

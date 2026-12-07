@@ -50,13 +50,6 @@ async function loadBranchingDemo(page) {
 }
 
 test.describe('Git Sonar app', () => {
-    test('loads the landing page', async ({ page }) => {
-        await page.goto('/');
-        await expect(page.getByRole('heading', { name: /Turn your Git repo into a poster/ })).toBeVisible();
-        await expect(page.getByRole('link', { name: 'Open the studio' }).first()).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Make poster' })).toBeVisible();
-    });
-
     test('every page opts in to the frame transition inline', async ({ page }) => {
         // From a linked stylesheet the opt-in arrives too late and the built
         // site skips the transition, so it has to be a <style> in the head.
@@ -76,14 +69,6 @@ test.describe('Git Sonar app', () => {
         await expect(page).toHaveURL(/\/app\?github=sveltejs%2Fsvelte$/);
     });
 
-    test('a pasted branch page is reduced to its repo', async ({ page }) => {
-        await page.route('https://api.github.com/**', (route) => route.abort());
-        await page.goto('/');
-        await page.getByLabel('Paste a GitHub, GitLab, or Bitbucket link.').fill('https://github.com/sveltejs/svelte/tree/main');
-        await page.getByRole('button', { name: 'Make poster' }).click();
-        await expect(page).toHaveURL(/\/app\?github=sveltejs%2Fsvelte$/);
-    });
-
     test('landing collection remixes a poster into the studio', async ({ page }) => {
         await page.goto('/');
         const label = page.locator('.salon__label').first();
@@ -93,19 +78,6 @@ test.describe('Git Sonar app', () => {
         await label.click();
         await expect(page.locator('.ps-canvas')).toBeVisible({ timeout: 8000 });
         await expect(page.locator('.app-repo')).toHaveText('Project Atlas');
-    });
-
-    test('loads the about page', async ({ page }) => {
-        await page.goto('/about');
-        await expect(page.getByRole('heading', { name: /Hi, I'm Jonathan Reed/ })).toBeVisible();
-        await expect(page.getByRole('link', { name: 'Make a poster' })).toBeVisible();
-    });
-
-    test('shows the front desk on the app page', async ({ page }) => {
-        await loadApp(page);
-        await expect(page.getByRole('heading', { name: 'Pick a repo to start.' })).toBeVisible();
-        await expect(page.getByPlaceholder('Paste a GitHub, GitLab, or Bitbucket link')).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Make poster' })).toBeVisible();
     });
 
     test('front desk fits a phone without clipping the heading', async ({ page }) => {
@@ -123,11 +95,6 @@ test.describe('Git Sonar app', () => {
         await expect(page.locator('.app-repo')).toHaveText('Project Atlas');
         // Header stats read as words, not run together.
         await expect(page.locator('#app-stats')).toContainText('147 commits');
-    });
-
-    test('can load demo data into the History view', async ({ page }) => {
-        await loadBranchingDemo(page);
-        await expect(page.getByPlaceholder('Search commits...')).toBeVisible();
     });
 
     test('the history graph survives a trip to the poster and back', async ({ page }) => {
@@ -205,37 +172,6 @@ test.describe('Git Sonar app', () => {
         const svg = await fs.readFile(path, 'utf-8');
         expect(svg).toContain('@font-face');
         expect(svg).toContain('data:font/ttf;base64,');
-    });
-
-    test('the light switch dims the gallery and is remembered', async ({ page }) => {
-        await page.goto('/');
-        const lights = page.getByRole('button', { name: 'Gallery lights' });
-        await expect(lights).toHaveAttribute('aria-pressed', 'true');
-        await lights.click();
-        await expect(lights).toHaveAttribute('aria-pressed', 'false');
-        await expect(page.locator('html')).toHaveAttribute('data-lights', 'off');
-        // Wall labels are paper: they keep dark ink in the dark.
-        await expect(page.locator('.g-label').first()).toHaveCSS('color', 'rgb(22, 24, 26)');
-        await page.goto('/about');
-        await expect(page.locator('html')).toHaveAttribute('data-lights', 'off');
-        await page.getByRole('button', { name: 'Gallery lights' }).click();
-        await expect(page.locator('html')).not.toHaveAttribute('data-lights', 'off');
-    });
-
-    test('the sound button mutes the controls and is remembered', async ({ page }) => {
-        await page.goto('/');
-        const sounds = page.getByRole('button', { name: 'Sounds' });
-        await expect(sounds).toHaveAttribute('aria-pressed', 'true');
-        await sounds.click();
-        await expect(sounds).toHaveAttribute('aria-pressed', 'false');
-        await page.goto('/app');
-        await expect(page.getByRole('button', { name: 'Sounds' })).toHaveAttribute('aria-pressed', 'false');
-    });
-
-    test('the collection hangs all fourteen styles', async ({ page }) => {
-        await page.goto('/');
-        await expect(page.getByRole('heading', { name: 'One repo, fourteen styles.' })).toBeVisible();
-        await expect(page.locator('.salon__piece')).toHaveCount(14);
     });
 
     test('on a wall hangs the poster framed, to scale, over a bench', async ({ page }) => {

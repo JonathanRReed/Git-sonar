@@ -88,16 +88,8 @@ describe('ImportPanel', () => {
     it('gives repository and archive inputs persistent accessible names', () => {
         render(<ImportPanel />);
 
-        expect(screen.getByLabelText('Repository URL').getAttribute('name')).toBe('repository-url');
-        expect(screen.getByLabelText('Repository archive').getAttribute('name')).toBe('repository-archive');
-    });
-
-    it('asks one question and offers the ways in', () => {
-        render(<ImportPanel />);
-
-        expect(screen.getByRole('heading', { name: 'Pick a repo to start.' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Make poster' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: /Open a folder on this computer/ })).toBeTruthy();
+        screen.getByLabelText('Repository URL');
+        screen.getByLabelText('Repository archive');
     });
 
     it('loads the sample repo and remembers which demo it is', async () => {

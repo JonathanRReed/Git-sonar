@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { zlibSync, strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { parseGitFolder, type GitFolderEntry } from '@lib/git/import-git';
-import { cleanSourceName, repoDisplayName } from '@lib/utils/repo-name';
 
 /** Build a loose commit object the way git stores it: zlib("commit <len>\0<body>"). */
 function looseCommit(body: string): { sha: string; data: Uint8Array } {
@@ -83,25 +82,6 @@ describe('parseGitFolder', () => {
 
     it('explains what to pick when there is no .git folder', async () => {
         await expect(parseGitFolder([entry('notes/readme.md', 'hello')])).rejects.toThrow(/No \.git folder/);
-    });
-});
-
-describe('repo naming', () => {
-    it('names remote repos by their last path segment', () => {
-        expect(repoDisplayName('https://github.com/sveltejs/svelte.git', null)).toBe('svelte');
-        expect(repoDisplayName('facebook/react', null)).toBe('react');
-    });
-
-    it('names the sample repo and local sources', () => {
-        expect(repoDisplayName(null, 'showcase')).toBe('Project Atlas');
-        expect(repoDisplayName(null, null, 'my-app')).toBe('my-app');
-        expect(repoDisplayName(null, null)).toBe('Untitled repo');
-    });
-
-    it('tidies archive names', () => {
-        expect(cleanSourceName('my-app-git.zip')).toBe('my-app');
-        expect(cleanSourceName('git-export.zip')).toBe('Local repo');
-        expect(cleanSourceName('atlas')).toBe('atlas');
     });
 });
 

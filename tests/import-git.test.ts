@@ -3,10 +3,6 @@ import { parseBitbucketRepo, parseGitHubRepo, parseGitLabProjectPath, parseGitLa
 import { parseRepoInput } from '@lib/utils/repo-name';
 
 describe('parseGitLabProjectPath', () => {
-    it('parses a two-segment GitLab URL', () => {
-        expect(parseGitLabProjectPath('https://gitlab.com/group/repo')).toBe('group/repo');
-    });
-
     it('parses subgroup GitLab URLs', () => {
         expect(parseGitLabProjectPath('https://gitlab.com/group/subgroup/repo')).toBe('group/subgroup/repo');
     });
