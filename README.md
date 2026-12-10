@@ -8,7 +8,7 @@ The site is styled like a gallery wall. Posters hang in frames with small labels
 
 ## Run locally
 
-Use Node.js 24.22.1 (pinned in `.nvmrc`) and Bun 1.4.4 (pinned in `package.json`). This project supports Node.js >=24.22.1 <25 to match the pinned LTS runtime and its tooling dependencies. Both CI jobs read these same version files.
+Use Node.js 24.22.1 (pinned in `.nvmrc`) and Bun 1.4.5 (pinned in `package.json`). This project supports Node.js >=24.22.1 <25 to match the pinned LTS runtime and its tooling dependencies. Both CI jobs read these same version files.
 
 ```bash
 git clone https://github.com/JonathanRReed/Git-sonar.git
