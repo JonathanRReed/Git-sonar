@@ -13,6 +13,8 @@ export interface CommitNode {
     authorEmailHash?: string;
     /** Commit timestamp in Unix milliseconds */
     authoredAt: number;
+    /** The graph has a fallback position, but the commit has no usable calendar date. */
+    dateClamped?: boolean;
     /** First line of commit message */
     messageSubject: string;
     /** Branch names that point to or contain this commit */
@@ -33,6 +35,8 @@ export interface RepoMetrics {
 }
 
 export interface RepoGraph {
+    /** Known gap in the imported history, also marked on annual exports. */
+    coverageWarning?: string;
     commits: Map<string, CommitNode>;
     heads: Map<string, string>;
     defaultHead: string;

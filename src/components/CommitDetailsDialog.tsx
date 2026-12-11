@@ -3,7 +3,11 @@ import { useGraphStore } from '@lib/store/graph-store';
 import { copyToClipboard } from '@lib/utils/url-state';
 
 export function CommitDetailsDialog() {
-    const { selectedId, graph, showDetails, toggleDetails, theme } = useGraphStore();
+    const selectedId = useGraphStore((s) => s.selectedId);
+    const graph = useGraphStore((s) => s.graph);
+    const showDetails = useGraphStore((s) => s.showDetails);
+    const toggleDetails = useGraphStore((s) => s.toggleDetails);
+    const theme = useGraphStore((s) => s.theme);
     const dialogRef = useRef<HTMLDialogElement>(null);
     const copyTimeoutRef = useRef<number | null>(null);
     const [copiedCommitId, setCopiedCommitId] = useState<string | null>(null);

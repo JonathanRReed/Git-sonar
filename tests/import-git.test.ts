@@ -111,6 +111,37 @@ describe('line counts for hosted repos', () => {
         expect(calls.some((u) => u.includes('with_stats=true'))).toBe(true);
         expect(graph.commits.get(sha(1))?.stats).toEqual({ additions: 12, deletions: 3 });
     });
+
+    it('extends an existing GitHub graph incrementally without refetching loaded pages', async () => {
+        const calls: string[] = [];
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+            const url = String(input);
+            calls.push(url);
+            if (url.includes('/commits?')) {
+                const u = new URL(url);
+                const shaCursor = u.searchParams.get('sha');
+                if (shaCursor === sha(1)) {
+                    return jsonResponse([
+                        { sha: sha(1), parents: [], commit: { message: 'First', author: { name: 'Ada', date: '2024-01-01T00:00:00Z' } } },
+                    ]);
+                }
+                return jsonResponse([
+                    { sha: sha(2), parents: [{ sha: sha(1) }], commit: { message: 'Second', author: { name: 'Ada', date: '2024-01-02T00:00:00Z' } } },
+                ]);
+            }
+            if (url.includes('/branches')) return jsonResponse([{ name: 'main', commit: { sha: sha(2) } }]);
+            return jsonResponse({ default_branch: 'main' });
+        }));
+
+        const initial = await parseGitHubRepo('ada/engine', { maxCommits: 1 });
+        expect(initial.commits.size).toBe(1);
+        calls.length = 0;
+
+        const extended = await parseGitHubRepo('ada/engine', { maxCommits: 5, existingGraph: initial });
+        expect(extended.commits.size).toBe(2);
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toContain(`sha=${sha(1)}`);
+    });
 });
 
 describe('Bitbucket history as of a day', () => {

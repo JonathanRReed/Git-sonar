@@ -127,11 +127,11 @@ function drawStroke(ctx: Ctx2D, s: SceneStroke): void {
         ctx.fillStyle = s.fill;
         ctx.fill();
     }
-    ctx.lineWidth = s.width;
-    ctx.strokeStyle = s.color;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+    if (s.width > 0) {
+        ctx.lineWidth = s.width;
+        ctx.strokeStyle = s.color;
+        ctx.stroke();
+    }
     ctx.globalAlpha = 1;
 }
 
@@ -165,6 +165,10 @@ export function renderSceneToCanvas(ctx: Ctx2D, scene: Scene): void {
         ctx.stroke();
     }
 
+    if (scene.strokes.length > 0 || scene.edges.length > 0) {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+    }
     for (const s of scene.strokes) drawStroke(ctx, s);
 
     for (const e of scene.edges) {
@@ -172,8 +176,6 @@ export function renderSceneToCanvas(ctx: Ctx2D, scene: Scene): void {
         ctx.globalAlpha = e.opacity;
         ctx.lineWidth = e.width;
         ctx.strokeStyle = e.color;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
         ctx.stroke();
         ctx.globalAlpha = 1;
     }

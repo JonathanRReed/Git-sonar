@@ -15,7 +15,7 @@ export interface ShareableState {
 
 const VALID_THEMES: ThemeId[] = THEME_IDS;
 const VALID_LAYOUTS: LayoutMode[] = ['vertical', 'horizontal', 'radial'];
-const VALID_VIEWS: ViewMode[] = ['inspect', 'poster', 'calendar'];
+const VALID_VIEWS: ViewMode[] = ['inspect', 'poster', 'calendar', 'wrapped'];
 
 export function parseUrlState(search: string): ShareableState {
     const params = new URLSearchParams(search);
@@ -81,6 +81,7 @@ export function generateShareableUrl(state: ShareableState): string {
         params.set('commit', state.commit.substring(0, 7));
     }
 
+    url.hash = '';
     url.search = params.toString();
     return url.toString();
 }

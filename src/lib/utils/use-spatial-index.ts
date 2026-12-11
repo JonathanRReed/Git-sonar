@@ -26,17 +26,21 @@ export interface SpatialIndexConfig {
 
 export function useSpatialIndex(
     nodes: PositionedNode[],
-    config: SpatialIndexConfig
+    config: SpatialIndexConfig,
+    enabled = true
 ) {
-    // Build a map from node id to row index (newest at top = index 0)
-    const nodeRowMap = useMemo(() => {
+    // Build a map from node id to row index (newest at top = index 0) and track maxLane in one pass
+    const { nodeRowMap, maxLane } = useMemo(() => {
         const map = new Map<string, number>();
-        const reversed = [...nodes].reverse();
-        reversed.forEach((node, index) => {
-            map.set(node.id, index);
-        });
-        return map;
-    }, [nodes]);
+        let laneMax = 0;
+        if (!enabled || nodes.length === 0) return { nodeRowMap: map, maxLane: 0 };
+        for (let i = nodes.length - 1, row = 0; i >= 0; i--, row++) {
+            const node = nodes[i];
+            map.set(node.id, row);
+            if (node.lane > laneMax) laneMax = node.lane;
+        }
+        return { nodeRowMap: map, maxLane: laneMax };
+    }, [nodes, enabled]);
 
     const getNodeWorldPos = useCallback((node: PositionedNode): { x: number; y: number } => {
         const rowIndex = nodeRowMap.get(node.id) ?? 0;
@@ -57,7 +61,7 @@ export function useSpatialIndex(
                 y: paddingLeft + node.lane * laneWidth,
             };
         } else if (layoutMode === 'radial') {
-            const totalLanes = Math.max(...nodes.map(n => n.lane)) + 1;
+            const totalLanes = maxLane + 1;
             const anglePerLane = (2 * Math.PI) / totalLanes;
             const angle = node.lane * anglePerLane - Math.PI / 2;
             const radius = radialStartRadius + rowIndex * radialStep;
@@ -71,18 +75,19 @@ export function useSpatialIndex(
             x: paddingLeft + node.lane * laneWidth,
             y: paddingTop + rowIndex * rowHeight,
         };
-    }, [nodeRowMap, config, nodes]);
+    }, [nodeRowMap, maxLane, config]);
 
-    const spatialIndex = useMemo(() => {
-        if (nodes.length === 0) {
-            return null;
+    // Build both positionsMap and Quadtree in a single pass when enabled
+    const { spatialIndex, positionsMap } = useMemo(() => {
+        const map = new Map<string, { x: number; y: number }>();
+        if (!enabled || nodes.length === 0) {
+            return { spatialIndex: null, positionsMap: map };
         }
 
-        const maxLane = Math.max(...nodes.map(n => n.lane), 0);
         const { laneWidth, rowHeight } = config;
-        
-        // Add generous padding to handle all layout modes
         const padding = 500;
+        let minX = -padding;
+        let minY = -padding;
         let width: number;
         let height: number;
 
@@ -90,10 +95,12 @@ export function useSpatialIndex(
             width = nodes.length * rowHeight + padding * 2;
             height = (maxLane + 1) * laneWidth + padding * 2;
         } else if (config.layoutMode === 'radial') {
-            // Radial layout can extend in any direction
             const radialStartRadius = config.radialStartRadius ?? 150;
             const radialStep = config.radialStep ?? 40;
             const maxRadius = radialStartRadius + nodes.length * radialStep;
+            const center = config.radialCenter ?? { x: config.paddingLeft + 400, y: config.paddingTop + 300 };
+            minX = center.x - maxRadius - padding;
+            minY = center.y - maxRadius - padding;
             width = maxRadius * 2 + padding * 2;
             height = maxRadius * 2 + padding * 2;
         } else {
@@ -101,31 +108,17 @@ export function useSpatialIndex(
             height = nodes.length * rowHeight + padding * 2;
         }
 
-        const bounds: Bounds = {
-            x: -padding,
-            y: -padding,
-            width,
-            height,
-        };
-
+        const bounds: Bounds = { x: minX, y: minY, width, height };
         const qt = new Quadtree<PositionedNode>(bounds);
 
         for (const node of nodes) {
             const pos = getNodeWorldPos(node);
+            map.set(node.id, pos);
             qt.insert(pos.x, pos.y, node);
         }
 
-        return qt;
-    }, [nodes, config, getNodeWorldPos]);
-
-    // Pre-computed positions map for O(1) lookups during render
-    const positionsMap = useMemo(() => {
-        const map = new Map<string, { x: number; y: number }>();
-        for (const node of nodes) {
-            map.set(node.id, getNodeWorldPos(node));
-        }
-        return map;
-    }, [nodes, getNodeWorldPos]);
+        return { spatialIndex: qt, positionsMap: map };
+    }, [nodes, maxLane, config, getNodeWorldPos, enabled]);
 
     /**
      * Query nodes within a viewport (world coordinates)

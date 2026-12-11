@@ -151,7 +151,8 @@ function build(ctx: TemplateContext): Scene {
         const slot = lines[id]?.slot ?? 0;
         return slot === 0 ? 0 : (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * track;
     };
-    const colorOf = (id: number) => (id === 0 ? palette.fg : palette.categoryColor((id - 1) % 8, 8));
+    const sideColors = Array.from({ length: 8 }, (_, i) => palette.categoryColor(i, 8));
+    const colorOf = (id: number) => (id === 0 ? palette.fg : sideColors[(id - 1) % 8]);
     const lineW = Math.max(2, width * 0.0085);
     const step = Math.max(4, width * 0.006);
     const soften = chamfer * 0.7;

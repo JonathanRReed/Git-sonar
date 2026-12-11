@@ -126,6 +126,7 @@ export function assignLanes(
 
     // Track which lanes are in use at each "row" (we'll track globally for simplicity)
     const laneInUse = new Map<number, string>(); // lane -> current commit id using it
+    let nextFreeLane = 0;
 
     // Process in TOPO order (oldest first), assigning lanes
     // This way parents get lanes first, children can inherit
@@ -155,25 +156,14 @@ export function assignLanes(
         }
 
         if (assignedLane === -1) {
-            assignedLane = 0;
-            while (laneInUse.has(assignedLane)) {
-                assignedLane++;
+            while (laneInUse.has(nextFreeLane)) {
+                nextFreeLane++;
             }
+            assignedLane = nextFreeLane;
         }
 
         lanes.set(id, assignedLane);
         laneInUse.set(assignedLane, id);
-
-        if (commit.parents.length > 1) {
-            for (let i = 1; i < commit.parents.length; i++) {
-                const parentId = commit.parents[i];
-                const parentLane = lanes.get(parentId);
-                if (parentLane !== undefined && parentLane !== assignedLane) {
-                    // Check if any other commits still need this lane
-                    // For simplicity, we keep it occupied
-                }
-            }
-        }
     }
 
     return lanes;
@@ -261,29 +251,36 @@ export function generatePositionedNodes(
 
 export function generateEdges(graph: RepoGraph): CommitEdge[] {
     const edges: CommitEdge[] = [];
-    const mergeTargets = new Set<string>();
-
-    for (const commit of graph.commits.values()) {
-        if (commit.parents.length > 1) {
-            for (const parentId of commit.parents) {
-                mergeTargets.add(parentId);
-            }
-        }
-    }
 
     for (const [id, commit] of graph.commits) {
+        const isMerge = commit.parents.length > 1;
         for (const parentId of commit.parents) {
             if (graph.commits.has(parentId)) {
                 edges.push({
                     from: parentId,
                     to: id,
-                    isMerge: commit.parents.length > 1,
+                    isMerge,
                 });
             }
         }
     }
 
     return edges;
+}
+
+const geometryCache = new WeakMap<RepoGraph, { nodes: PositionedNode[]; edges: CommitEdge[] }>();
+
+/** Cached positioned nodes and edges shared across the store and poster pipeline. */
+export function getGraphGeometry(graph: RepoGraph): { nodes: PositionedNode[]; edges: CommitEdge[] } {
+    let cached = geometryCache.get(graph);
+    if (!cached) {
+        cached = {
+            nodes: generatePositionedNodes(graph),
+            edges: generateEdges(graph),
+        };
+        geometryCache.set(graph, cached);
+    }
+    return cached;
 }
 
 export function buildRepoGraph(
@@ -297,6 +294,7 @@ export function buildRepoGraph(
     const maxTs = Date.now() + 24 * 60 * 60 * 1000; // now + 1 day (clock-skew slack)
     for (const c of commits.values()) {
         if (!Number.isFinite(c.authoredAt) || c.authoredAt < 0 || c.authoredAt > maxTs) {
+            c.dateClamped = true;
             c.authoredAt = Number.isFinite(c.authoredAt) ? Math.max(0, Math.min(maxTs, c.authoredAt)) : maxTs;
         }
     }
@@ -368,5 +366,7 @@ export function snapshotGraphAt(graph: RepoGraph, untilMs: number): RepoGraph {
         else if (commits.has(sha)) refs.set(name, sha);
     }
     refs.set(defaultBranch, head);
-    return buildRepoGraph(commits, refs, defaultBranch);
+    const snapshot = buildRepoGraph(commits, refs, defaultBranch);
+    if (graph.coverageWarning) snapshot.coverageWarning = graph.coverageWarning;
+    return snapshot;
 }

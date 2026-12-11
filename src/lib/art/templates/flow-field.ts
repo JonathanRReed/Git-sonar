@@ -94,6 +94,10 @@ function build(ctx: TemplateContext): Scene {
 
     const strokes: SceneStroke[] = [];
     const baseW = Math.max(1, Math.min(width, height) * 0.0022) * encoding.weightScale;
+    const authorColors = new Array<string>(authorCount);
+    for (let a = 0; a < authorCount; a++) {
+        authorColors[a] = palette.categoryColor(a, authorCount);
+    }
 
     for (let i = 0; i < seeds.length; i++) {
         const seed = seeds[i];
@@ -115,8 +119,8 @@ function build(ctx: TemplateContext): Scene {
         if (pts.length < 4) continue; // skip stubs
 
         // Hue: per-author categorical, nudged along the ramp by position for depth.
-        const author = palette.categoryColor(seed.authorIdx, authorCount);
-        const tinted = adjustLightness(author, (noise2D(seed.u * 3, seed.v * 3)) * 0.06);
+        const author = authorColors[seed.authorIdx] ?? authorColors[0];
+        const tinted = adjustLightness(author, noise2D(seed.u * 3, seed.v * 3) * 0.06);
 
         // Width from churn; opacity low so overlaps accumulate into richness.
         const width2 = baseW * (0.7 + 2.6 * seed.churn);

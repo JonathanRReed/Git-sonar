@@ -5,7 +5,7 @@ import { repoDisplayName } from '@lib/utils/repo-name';
 
 const DEFAULT_MAX_COMMITS = 1000;
 const LAYOUT_MODES: LayoutMode[] = ['vertical', 'horizontal', 'radial'];
-const VIEW_MODES: ViewMode[] = ['inspect', 'poster', 'calendar'];
+const VIEW_MODES: ViewMode[] = ['inspect', 'poster', 'calendar', 'wrapped'];
 
 function clearStats(statsEl: HTMLElement) {
     statsEl.replaceChildren();
@@ -44,6 +44,13 @@ function updateStats() {
     const statsEl = document.getElementById('app-stats');
     if (!statsEl) return;
 
+    if (state.profile) {
+        const label = document.createElement('span');
+        label.className = 'app-repo';
+        label.textContent = '@' + state.profile.login;
+        statsEl.replaceChildren(label);
+        return;
+    }
     if (!state.graph) {
         clearStats(statsEl);
         return;
@@ -95,10 +102,13 @@ function updateView() {
         return;
     }
 
-    if (state.graph) {
+    if (state.graph || state.profile) {
         if (importEl) importEl.style.display = 'none';
         if (graphEl) graphEl.style.display = 'flex';
-        if (btnNew) btnNew.style.display = 'flex';
+        if (btnNew) {
+            btnNew.style.display = 'flex';
+            btnNew.textContent = state.profile ? 'Change profile' : 'Change repo';
+        }
     } else {
         if (importEl) importEl.style.display = 'flex';
         if (graphEl) graphEl.style.display = 'none';
@@ -204,6 +214,7 @@ export function AppShellController() {
         const unsubscribe = useGraphStore.subscribe((state, prevState) => {
             if (
                 state.graph !== prevState.graph ||
+                state.profile !== prevState.profile ||
                 state.isLoading !== prevState.isLoading ||
                 state.viewMode !== prevState.viewMode ||
                 state.currentRepoPath !== prevState.currentRepoPath ||
@@ -215,7 +226,10 @@ export function AppShellController() {
             }
         });
 
-        const handleNewImport = () => useGraphStore.getState().clearGraph();
+        const handleNewImport = () => {
+            window.history.replaceState(null, '', window.location.pathname);
+            useGraphStore.getState().clearGraph();
+        };
         const handleHelp = () => useGraphStore.getState().toggleHelp();
         const handleMobileMenu = () => {
             const isOpen = document.getElementById('sidebar')?.classList.contains('open') ?? false;

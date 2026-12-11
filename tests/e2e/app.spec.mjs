@@ -215,6 +215,10 @@ test.describe('Git Sonar app', () => {
                 await expect(page.locator('#app-stats')).toContainText('2 authors');
                 await expect(page.locator('#app-stats')).toContainText('1 merge');
                 await expect(page.locator('.app-repo')).toHaveText(path.basename(repo));
+                await page.getByRole('button', { name: 'Wrapped', exact: true }).click();
+                await expect(page.locator('.wrap__count')).toHaveText('6 commits');
+                await page.getByRole('combobox', { name: 'Author name' }).selectOption('Grace Hopper');
+                await expect(page.locator('.wrap__count')).toHaveText('2 commits');
             } finally {
                 rmSync(repo, { recursive: true, force: true });
             }

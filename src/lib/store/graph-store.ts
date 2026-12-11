@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { RepoGraph, PositionedNode, CommitEdge, BackgroundStyle } from '@lib/git/types';
 import type { Theme, ThemeId } from '@lib/themes';
-import { generatePositionedNodes, generateEdges } from '@lib/git/graph';
+import { getGraphGeometry } from '@lib/git/graph';
 import { getTheme, applyThemeToCSS, getSavedTheme, saveTheme } from '@lib/themes';
 import {
     type PosterConfig,
@@ -68,11 +68,17 @@ export function formatMomentDate(moment: Moment): string {
     return new Date(moment.untilMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
-export type ViewMode = 'inspect' | 'poster' | 'calendar';
+export type ViewMode = 'inspect' | 'poster' | 'calendar' | 'wrapped';
 
 export type LayoutMode = 'vertical' | 'horizontal' | 'radial';
 
+export interface Profile {
+    login: string;
+    year: number;
+}
+
 interface GraphState {
+    profile: Profile | null;
     graph: RepoGraph | null;
     nodes: PositionedNode[];
     edges: CommitEdge[];
@@ -114,6 +120,7 @@ interface GraphState {
 }
 
 interface GraphActions {
+    openProfile: (profile: Profile) => void;
     setGraph: (graph: RepoGraph) => void;
     clearGraph: () => void;
     selectCommit: (id: string | null) => void;
@@ -177,6 +184,7 @@ export const useGraphStore = create<GraphStore>((set, get) => {
     applyThemeToCSS(initialTheme);
 
     return {
+        profile: null,
         graph: null,
         nodes: [],
         edges: [],
@@ -209,9 +217,9 @@ export const useGraphStore = create<GraphStore>((set, get) => {
         showSignature: true,
         showHeatmap: false,
         posterConfig: freshPosterConfig(savedThemeId),
+        openProfile: (profile) => set({ profile, viewMode: 'wrapped', error: null, moment: null }),
         setGraph: (graph) => {
-            const nodes = generatePositionedNodes(graph);
-            const edges = generateEdges(graph);
+            const { nodes, edges } = getGraphGeometry(graph);
             set({
                 graph,
                 nodes,
@@ -228,6 +236,8 @@ export const useGraphStore = create<GraphStore>((set, get) => {
         clearGraph: () => {
             set({
                 graph: null,
+                profile: null,
+                viewMode: 'poster',
                 nodes: [],
                 edges: [],
                 selectedId: null,

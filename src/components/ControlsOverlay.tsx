@@ -1,7 +1,6 @@
 import { useEffect, useCallback, useRef, useState, type ReactNode } from 'react';
 import { useGraphStore } from '@lib/store/graph-store';
-import { downloadVectorSVG, openPrintableSVG, type ExportSize } from '@lib/export/svg-generator';
-import { downloadFullGraphPNG } from '@lib/export/png-generator';
+import type { ExportSize } from '@lib/export/svg-generator';
 import { THEMES } from '@lib/themes';
 import type { BackgroundStyle } from '@lib/git/types';
 import { generateShareableUrl, copyToClipboard, type ShareableState } from '@lib/utils/url-state';
@@ -107,44 +106,43 @@ export function ControlsOverlay() {
     const [shareCopied, setShareCopied] = useState(false);
     const [exportStatus, setExportStatus] = useState<string | null>(null);
 
-    const {
-        showHelp,
-        toggleHelp,
-        toggleDetails,
-        navigateNext,
-        navigatePrev,
-        navigateLane,
-        viewMode,
-        layoutMode,
-        setLayoutMode,
-        showDatelines,
-        toggleDatelines,
-        graph,
-        nodes,
-        edges,
-        theme,
-        themeId,
-        setTheme,
-        backgroundStyle,
-        setBackgroundStyle,
-        zoomIn,
-        zoomOut,
-        resetView,
-        hasMoreCommits,
-        currentRepoPath,
-        currentRepoProvider,
-        authToken,
-        setLoading,
-        setError,
-        setGraph,
-        posterTitle,
-        showTimeline,
-        showHeatmap,
-        toggleHeatmap,
-        showTeaching,
-        toggleTeaching,
-        selectedId,
-    } = useGraphStore();
+    const showHelp = useGraphStore((s) => s.showHelp);
+    const toggleHelp = useGraphStore((s) => s.toggleHelp);
+    const toggleDetails = useGraphStore((s) => s.toggleDetails);
+    const navigateNext = useGraphStore((s) => s.navigateNext);
+    const navigatePrev = useGraphStore((s) => s.navigatePrev);
+    const navigateLane = useGraphStore((s) => s.navigateLane);
+    const viewMode = useGraphStore((s) => s.viewMode);
+    const layoutMode = useGraphStore((s) => s.layoutMode);
+    const setLayoutMode = useGraphStore((s) => s.setLayoutMode);
+    const showDatelines = useGraphStore((s) => s.showDatelines);
+    const toggleDatelines = useGraphStore((s) => s.toggleDatelines);
+    const graph = useGraphStore((s) => s.graph);
+    const nodes = useGraphStore((s) => s.nodes);
+    const edges = useGraphStore((s) => s.edges);
+    const theme = useGraphStore((s) => s.theme);
+    const themeId = useGraphStore((s) => s.themeId);
+    const setTheme = useGraphStore((s) => s.setTheme);
+    const backgroundStyle = useGraphStore((s) => s.backgroundStyle);
+    const setBackgroundStyle = useGraphStore((s) => s.setBackgroundStyle);
+    const zoomIn = useGraphStore((s) => s.zoomIn);
+    const zoomOut = useGraphStore((s) => s.zoomOut);
+    const resetView = useGraphStore((s) => s.resetView);
+    const hasMoreCommits = useGraphStore((s) => s.hasMoreCommits);
+    const currentRepoPath = useGraphStore((s) => s.currentRepoPath);
+    const currentRepoProvider = useGraphStore((s) => s.currentRepoProvider);
+    const authToken = useGraphStore((s) => s.authToken);
+    const setLoading = useGraphStore((s) => s.setLoading);
+    const setError = useGraphStore((s) => s.setError);
+    const setGraph = useGraphStore((s) => s.setGraph);
+    const setRepoPath = useGraphStore((s) => s.setRepoPath);
+    const posterTitle = useGraphStore((s) => s.posterTitle);
+    const showTimeline = useGraphStore((s) => s.showTimeline);
+    const showHeatmap = useGraphStore((s) => s.showHeatmap);
+    const toggleHeatmap = useGraphStore((s) => s.toggleHeatmap);
+    const showTeaching = useGraphStore((s) => s.showTeaching);
+    const toggleTeaching = useGraphStore((s) => s.toggleTeaching);
+    const selectedId = useGraphStore((s) => s.selectedId);
 
     const exportLayout = viewMode === 'poster' ? EXPORT_LAYOUTS.poster : EXPORT_LAYOUTS.inspect;
 
@@ -252,6 +250,7 @@ export function ControlsOverlay() {
         }
 
         try {
+            const { downloadFullGraphPNG } = await import('@lib/export/png-generator');
             await downloadFullGraphPNG(graph, nodes, edges, `git-sonar-${exportDPI}x.png`, {
                 includeLabels: true,
                 includeLanes: true,
@@ -272,13 +271,14 @@ export function ControlsOverlay() {
     }, [graph, nodes, edges, exportDPI, backgroundStyle, theme.colors, posterTitle, showTimeline, layoutMode, exportLayout, reportExportStatus, setError]);
 
     // Export as SVG (true vector)
-    const handleExportSVG = useCallback(() => {
+    const handleExportSVG = useCallback(async () => {
         if (!graph || nodes.length === 0) {
             reportExportStatus('Load a graph before exporting');
             return;
         }
 
         try {
+            const { downloadVectorSVG } = await import('@lib/export/svg-generator');
             downloadVectorSVG(graph, nodes, edges, `git-sonar-${exportDPI}x.svg`, {
                 includeLabels: true,
                 includeLanes: true,
@@ -302,13 +302,14 @@ export function ControlsOverlay() {
         }
     }, [graph, nodes, edges, exportDPI, exportSize, bleedEnabled, cropMarksEnabled, safeAreaEnabled, backgroundStyle, theme.colors, posterTitle, showTimeline, layoutMode, exportLayout, reportExportStatus, setError]);
 
-    const handleExportPDF = useCallback(() => {
+    const handleExportPDF = useCallback(async () => {
         if (!graph || nodes.length === 0) {
             reportExportStatus('Load a graph before exporting');
             return;
         }
 
         try {
+            const { openPrintableSVG } = await import('@lib/export/svg-generator');
             const opened = openPrintableSVG(graph, nodes, edges, {
                 includeLabels: true,
                 includeLanes: true,
@@ -344,25 +345,27 @@ export function ControlsOverlay() {
         setError(null);
         try {
             const imports = await import('@lib/git/import-git');
-            let graph;
-            // Keep the earlier moment, if one is being captured.
+            let nextGraph;
+            // Extend the existing graph incrementally instead of refetching loaded pages.
             const options = {
                 maxCommits: MAX_POSTER_COMMITS,
                 authToken: authToken ?? undefined,
                 until: useGraphStore.getState().moment?.untilMs,
+                existingGraph: graph ?? undefined,
             };
             if (currentRepoProvider === 'gitlab') {
-                graph = await imports.parseGitLabRepo(currentRepoPath, options);
+                nextGraph = await imports.parseGitLabRepo(currentRepoPath, options);
             } else if (currentRepoProvider === 'bitbucket') {
-                graph = await imports.parseBitbucketRepo(currentRepoPath, options);
+                nextGraph = await imports.parseBitbucketRepo(currentRepoPath, options);
             } else {
-                graph = await imports.parseGitHubRepo(currentRepoPath, options);
+                nextGraph = await imports.parseGitHubRepo(currentRepoPath, options);
             }
-            setGraph(graph);
+            setGraph(nextGraph);
+            setRepoPath(currentRepoPath, currentRepoProvider, nextGraph.commits.size >= MAX_POSTER_COMMITS);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to load commits');
         }
-    }, [currentRepoPath, currentRepoProvider, authToken, setLoading, setError, setGraph]);
+    }, [currentRepoPath, currentRepoProvider, authToken, graph, setLoading, setError, setGraph, setRepoPath]);
 
     const handleShareLink = useCallback(async () => {
         const state: ShareableState = {};
@@ -470,7 +473,7 @@ export function ControlsOverlay() {
                         </select>
                     </div>
 
-                    {currentRepoPath && (
+                    {currentRepoPath && !authToken && (
                         <button
                             type="button"
                             className={`control-btn control-btn--labeled ${shareCopied ? 'control-btn--active' : ''}`}
