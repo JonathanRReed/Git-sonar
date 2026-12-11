@@ -486,7 +486,7 @@ body[data-view-mode="calendar"] .controls-bar {
 .desk__wall::before {
   content: "";
   position: absolute;
-  inset: -22% -40% -10%;
+  inset: -22% 0 -10%;
   background: radial-gradient(ellipse closest-side at 50% 42%, var(--spot), transparent);
   pointer-events: none;
 }

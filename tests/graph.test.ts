@@ -8,6 +8,7 @@ import {
     buildRepoGraph,
 } from '@lib/git/graph';
 import type { CommitNode } from '@lib/git/types';
+import { calculateHeatmapIntensities } from '@lib/utils/heatmap';
 
 function createCommit(
     id: string,
@@ -222,5 +223,21 @@ describe('edge cases', () => {
 
         expect(metrics.totalAdditions).toBe(10);
         expect(metrics.totalDeletions).toBe(5);
+    });
+
+    it('computes exact sliding-window heatmap intensities on unordered commits', () => {
+        const day = 86_400_000;
+        const commits = new Map<string, CommitNode>([
+            ['a', createCommit('a', [], 10 * day)],
+            ['b', createCommit('b', ['a'], 1 * day)],
+            ['c', createCommit('c', ['b'], 2 * day)],
+            ['d', createCommit('d', ['c'], 3 * day)],
+        ]);
+        const graph = buildRepoGraph(commits);
+        const nodes = generatePositionedNodes(graph);
+        const intensities = calculateHeatmapIntensities(nodes, 4 * day);
+        expect(intensities.get('c')).toBe(1);
+        expect(intensities.get('b')).toBe(1);
+        expect(intensities.get('a')).toBeCloseTo(1 / 3, 5);
     });
 });

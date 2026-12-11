@@ -22,12 +22,15 @@ function getGravatarUrl(emailHash: string | undefined): string {
 }
 
 export function AuthorStats() {
-    const { nodes, theme, viewMode } = useGraphStore();
+    const nodes = useGraphStore((s) => s.nodes);
+    const theme = useGraphStore((s) => s.theme);
+    const viewMode = useGraphStore((s) => s.viewMode);
     const [isExpanded, setIsExpanded] = useState(true);
     const [sortBy, setSortBy] = useState<'commits' | 'recent'>('commits');
+    const isVisible = viewMode === 'inspect' || viewMode === 'calendar';
 
-    const authorStats = useMemo(() => {
-        if (nodes.length === 0) return [];
+    const { authorStats, totalAuthors } = useMemo(() => {
+        if (!isVisible || nodes.length === 0) return { authorStats: [] as AuthorStat[], totalAuthors: 0 };
 
         const statsMap = new Map<string, AuthorStat>();
 
@@ -36,11 +39,11 @@ export function AuthorStats() {
             // Use author name as key since we don't have raw email
             const key = authorName.toLowerCase();
 
-            if (statsMap.has(key)) {
-                const stat = statsMap.get(key)!;
-                stat.count++;
-                stat.firstCommit = Math.min(stat.firstCommit, authoredAt);
-                stat.lastCommit = Math.max(stat.lastCommit, authoredAt);
+            const existing = statsMap.get(key);
+            if (existing) {
+                existing.count++;
+                if (authoredAt < existing.firstCommit) existing.firstCommit = authoredAt;
+                if (authoredAt > existing.lastCommit) existing.lastCommit = authoredAt;
             } else {
                 statsMap.set(key, {
                     name: authorName,
@@ -55,7 +58,7 @@ export function AuthorStats() {
         }
 
         const total = nodes.length;
-        const stats = Array.from(statsMap.values()).map(stat => ({
+        const stats = Array.from(statsMap.values(), stat => ({
             ...stat,
             percentage: (stat.count / total) * 100,
         }));
@@ -66,15 +69,10 @@ export function AuthorStats() {
             stats.sort((a, b) => b.lastCommit - a.lastCommit);
         }
 
-        return stats.slice(0, 10); // Top 10 contributors
-    }, [nodes, sortBy]);
+        return { authorStats: stats.slice(0, 10), totalAuthors: statsMap.size };
+    }, [isVisible, nodes, sortBy]);
 
-    const totalAuthors = useMemo(() => {
-        const names = new Set(nodes.map(n => n.commit.authorName.toLowerCase()));
-        return names.size;
-    }, [nodes]);
-
-    if (viewMode === 'poster' || nodes.length === 0) return null;
+    if (!isVisible || nodes.length === 0) return null;
 
     const colors = theme.colors;
 

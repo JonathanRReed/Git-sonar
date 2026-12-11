@@ -20,24 +20,33 @@ export function calculateHeatmapIntensities(
         (a, b) => a.commit.authoredAt - b.commit.authoredAt
     );
 
+    const halfWindow = windowMs / 2;
+    let left = 0;
+    let right = 0;
+    let maxCount = 1;
+
     for (let i = 0; i < nodesByTime.length; i++) {
         const node = nodesByTime[i];
         const time = node.commit.authoredAt;
-        const windowStart = time - windowMs / 2;
-        const windowEnd = time + windowMs / 2;
+        if (!Number.isFinite(time)) {
+            intensities.set(node.id, 0);
+            continue;
+        }
+        const windowStart = time - halfWindow;
+        const windowEnd = time + halfWindow;
 
-        let count = 0;
-        for (const other of nodesByTime) {
-            const otherTime = other.commit.authoredAt;
-            if (otherTime >= windowStart && otherTime <= windowEnd) {
-                count++;
-            }
+        while (left < nodesByTime.length && nodesByTime[left].commit.authoredAt < windowStart) {
+            left++;
+        }
+        while (right < nodesByTime.length && nodesByTime[right].commit.authoredAt <= windowEnd) {
+            right++;
         }
 
+        const count = Math.max(0, right - left);
         intensities.set(node.id, count);
+        if (count > maxCount) maxCount = count;
     }
 
-    const maxCount = Math.max(...intensities.values(), 1);
     for (const [id, count] of intensities) {
         intensities.set(id, count / maxCount);
     }
@@ -107,7 +116,10 @@ export function calculateAuthorHeatmapIntensities(
         authorCounts.set(author, (authorCounts.get(author) || 0) + 1);
     }
 
-    const maxCount = Math.max(...authorCounts.values(), 1);
+    let maxCount = 1;
+    for (const count of authorCounts.values()) {
+        if (count > maxCount) maxCount = count;
+    }
 
     for (const node of nodes) {
         const author = node.commit.authorName;

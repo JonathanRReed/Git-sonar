@@ -60,23 +60,28 @@ function pathD(points: Vec2[], curve: SceneEdge['curve'] | 'smooth-stroke', clos
     }
     if (curve === 'smooth' || curve === 'smooth-stroke') {
         // Catmull-Rom → cubic bezier.
-        let d = `M ${num(points[0].x)} ${num(points[0].y)}`;
-        for (let i = 0; i < points.length - 1; i++) {
+        const last = points.length - 1;
+        const segs = new Array<string>(last + (closed ? 2 : 1));
+        segs[0] = `M ${num(points[0].x)} ${num(points[0].y)}`;
+        for (let i = 0; i < last; i++) {
             const p0 = points[i === 0 ? 0 : i - 1];
             const p1 = points[i];
             const p2 = points[i + 1];
-            const p3 = points[i + 2 < points.length ? i + 2 : points.length - 1];
+            const p3 = points[i + 2 < points.length ? i + 2 : last];
             const c1x = p1.x + (p2.x - p0.x) / 6;
             const c1y = p1.y + (p2.y - p0.y) / 6;
             const c2x = p2.x - (p3.x - p1.x) / 6;
             const c2y = p2.y - (p3.y - p1.y) / 6;
-            d += ` C ${num(c1x)} ${num(c1y)}, ${num(c2x)} ${num(c2y)}, ${num(p2.x)} ${num(p2.y)}`;
+            segs[i + 1] = ` C ${num(c1x)} ${num(c1y)}, ${num(c2x)} ${num(c2y)}, ${num(p2.x)} ${num(p2.y)}`;
         }
-        return closed ? d + ' Z' : d;
+        if (closed) segs[last + 1] = ' Z';
+        return segs.join('');
     }
-    let d = `M ${num(points[0].x)} ${num(points[0].y)}`;
-    for (let i = 1; i < points.length; i++) d += ` L ${num(points[i].x)} ${num(points[i].y)}`;
-    return closed ? d + ' Z' : d;
+    const segs = new Array<string>(points.length + (closed ? 1 : 0));
+    segs[0] = `M ${num(points[0].x)} ${num(points[0].y)}`;
+    for (let i = 1; i < points.length; i++) segs[i] = ` L ${num(points[i].x)} ${num(points[i].y)}`;
+    if (closed) segs[points.length] = ' Z';
+    return segs.join('');
 }
 
 function glyphSvg(n: SceneNode): string {

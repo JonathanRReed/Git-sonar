@@ -3,6 +3,7 @@ import "@styles/global.css";
 import "@styles/app.css";
 import "@styles/studio.css";
 import "@styles/history.css";
+import "@styles/wrapped.css";
 import "@styles/LoadingSkeleton.module.css";
 import "@styles/TimelineScrubber.module.css";
 import SiteHead from "@components/site/SiteHead.astro";
@@ -16,6 +17,7 @@ import { TimelineScrubber } from "@components/TimelineScrubber";
 import { ErrorBoundary } from "@components/ErrorBoundary";
 import { CommitSidebar } from "@components/CommitSidebar";
 import { CalendarView } from "@components/CalendarView";
+import { Wrapped } from "@components/Wrapped";
 import { PosterStudio } from "@components/PosterStudio";
 import { AppShellController } from "@components/AppShellController";
 ---
@@ -23,8 +25,8 @@ import { AppShellController } from "@components/AppShellController";
 <html lang="en">
 	<head>
 		<SiteHead
-			title={`${BRAND.name} studio: make a poster from your repo`}
-			description="Turn any Git repo into a poster from its commit history. Everything runs in your browser, so your code never gets uploaded."
+			title={`${BRAND.name} studio: Git posters and Wrapped`}
+			description="Make a poster or Git Wrapped with a repo or public GitHub profile. Everything runs in your browser, so your code never gets uploaded."
 			path="/app"
 		/>
 	</head>
@@ -60,6 +62,7 @@ import { AppShellController } from "@components/AppShellController";
 						<button type="button" data-view="poster" aria-pressed="true">Poster</button>
 						<button type="button" data-view="inspect" aria-pressed="false">History</button>
 						<button type="button" data-view="calendar" aria-pressed="false">Calendar</button>
+						<button type="button" data-view="wrapped" aria-pressed="false">Wrapped</button>
 					</div>
 
 					<div class="app-actions">
@@ -103,6 +106,7 @@ import { AppShellController } from "@components/AppShellController";
 							<TimelineScrubber client:load />
 							<CalendarView client:load />
 							<PosterStudio client:only="react" />
+							<Wrapped client:only="react" />
 							<LiveRegion client:load />
 						</div>
 					</div>

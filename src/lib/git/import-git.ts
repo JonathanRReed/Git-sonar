@@ -76,6 +76,51 @@ export interface GitRepoImportOptions {
     authToken?: string;
     /** Only take history up to this moment (Unix ms): the repo as it stood then. */
     until?: number;
+    /** Previously loaded graph to extend incrementally instead of refetching from page 1. */
+    existingGraph?: RepoGraph;
+}
+
+const textDecoder = new TextDecoder();
+
+function buildRefsBySha(refs: Map<string, string>): Map<string, string[]> {
+    const map = new Map<string, string[]>();
+    for (const [name, sha] of refs) {
+        const list = map.get(sha);
+        if (list) list.push(name);
+        else map.set(sha, [name]);
+    }
+    return map;
+}
+
+/** Find a missing ancestor SHA from an existing graph so pagination can resume without refetching loaded pages. */
+function findResumeSha(graph: RepoGraph): string | null {
+    const seen = new Set<string>();
+    let cursor: string | undefined = graph.defaultHead;
+    while (cursor && !seen.has(cursor)) {
+        seen.add(cursor);
+        const node = graph.commits.get(cursor);
+        if (!node) return cursor;
+        if (node.parents.length === 0) break;
+        cursor = node.parents[0];
+    }
+    // Fallback: scan oldest-first for any commit whose parent is missing from the loaded graph.
+    for (const id of graph.topoOrder) {
+        const node = graph.commits.get(id);
+        if (!node) continue;
+        for (const p of node.parents) {
+            if (!graph.commits.has(p)) return p;
+        }
+    }
+    return null;
+}
+
+function inferDefaultBranch(graph: RepoGraph): string {
+    for (const [name, sha] of graph.heads) {
+        if (sha === graph.defaultHead) return name;
+    }
+    if (graph.heads.has('main')) return 'main';
+    if (graph.heads.has('master')) return 'master';
+    return graph.heads.keys().next().value ?? 'main';
 }
 
 /**
@@ -116,9 +161,9 @@ export async function parseGitHubRepo(
     urlOrPath: string, 
     options: GitRepoImportOptions = {}
 ): Promise<RepoGraph> {
-    const { maxCommits = 1000, onProgress, authToken, until } = options;
+    const { maxCommits = 1000, onProgress, authToken, until, existingGraph } = options;
     const untilParam = until ? `&until=${encodeURIComponent(new Date(until).toISOString())}` : '';
-    let newestSha: string | null = null;
+    let newestSha: string | null = existingGraph?.defaultHead || null;
     const parsed = parseGitHubUrl(urlOrPath);
     if (!parsed) {
         throw new Error('Invalid GitHub URL. Use format: https://github.com/owner/repo or owner/repo');
@@ -130,68 +175,88 @@ export async function parseGitHubRepo(
 
     try {
         const headers = createGitHubHeaders(authToken);
+        let defaultBranch = 'main';
+        let shaParam = '';
 
-        const repoInfoRes = await fetch(
-            `https://api.github.com/repos/${owner}/${repo}`,
-            { headers }
-        );
+        if (existingGraph && existingGraph.commits.size > 0) {
+            for (const [id, commit] of existingGraph.commits) commits.set(id, commit);
+            for (const [name, sha] of existingGraph.heads) refs.set(name, sha);
+            defaultBranch = inferDefaultBranch(existingGraph);
+            const resumeSha = findResumeSha(existingGraph);
+            if (!resumeSha || commits.size >= maxCommits) {
+                const graph = buildRepoGraph(commits, refs, defaultBranch);
+                if (commits.size >= maxCommits && resumeSha) {
+                    graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+                }
+                return graph;
+            }
+            shaParam = `&sha=${encodeURIComponent(resumeSha)}`;
+        } else {
+            const repoInfoRes = await fetch(
+                `https://api.github.com/repos/${owner}/${repo}`,
+                { headers }
+            );
 
-        if (!repoInfoRes.ok) {
-            if (repoInfoRes.status === 401) {
-                throw new Error('GitHub authentication failed. Check your access token.');
+            if (!repoInfoRes.ok) {
+                if (repoInfoRes.status === 401) {
+                    throw new Error('GitHub authentication failed. Check your access token.');
+                }
+                if (repoInfoRes.status === 404) {
+                    throw new Error(`Repository not found: ${owner}/${repo}. Make sure it exists and is public.`);
+                }
+                if (repoInfoRes.status === 403) {
+                    throw new Error('GitHub API rate limit exceeded or access denied. Try again later or provide a token.');
+                }
+                throw new Error(`Failed to fetch repository: ${repoInfoRes.statusText}`);
             }
-            if (repoInfoRes.status === 404) {
-                throw new Error(`Repository not found: ${owner}/${repo}. Make sure it exists and is public.`);
+
+            const repoInfo = await repoInfoRes.json() as { default_branch?: string };
+            const defaultBranchFromApi = repoInfo.default_branch ?? null;
+
+            const branchesRes = await fetch(
+                `https://api.github.com/repos/${owner}/${repo}/branches?per_page=100`,
+                { headers }
+            );
+
+            if (!branchesRes.ok) {
+                if (branchesRes.status === 401) {
+                    throw new Error('GitHub authentication failed. Check your access token.');
+                }
+                if (branchesRes.status === 404) {
+                    throw new Error(`Repository not found: ${owner}/${repo}. Make sure it exists and is public.`);
+                }
+                if (branchesRes.status === 403) {
+                    throw new Error('GitHub API rate limit exceeded or access denied. Try again later or provide a token.');
+                }
+                throw new Error(`Failed to fetch branches: ${branchesRes.statusText}`);
             }
-            if (repoInfoRes.status === 403) {
-                throw new Error('GitHub API rate limit exceeded or access denied. Try again later or provide a token.');
+
+            const branches = await branchesRes.json() as Array<{ name: string; commit: { sha: string } }>;
+            defaultBranch = defaultBranchFromApi ?? 'main';
+
+            for (const branch of branches) {
+                refs.set(branch.name, branch.commit.sha);
+                if (!defaultBranchFromApi && (branch.name === 'main' || branch.name === 'master')) {
+                    defaultBranch = branch.name;
+                }
             }
-            throw new Error(`Failed to fetch repository: ${repoInfoRes.statusText}`);
         }
 
-        const repoInfo = await repoInfoRes.json() as { default_branch?: string };
-        const defaultBranchFromApi = repoInfo.default_branch ?? null;
-
-        const branchesRes = await fetch(
-            `https://api.github.com/repos/${owner}/${repo}/branches?per_page=100`,
-            { headers }
-        );
-
-        if (!branchesRes.ok) {
-            if (branchesRes.status === 401) {
-                throw new Error('GitHub authentication failed. Check your access token.');
-            }
-            if (branchesRes.status === 404) {
-                throw new Error(`Repository not found: ${owner}/${repo}. Make sure it exists and is public.`);
-            }
-            if (branchesRes.status === 403) {
-                throw new Error('GitHub API rate limit exceeded or access denied. Try again later or provide a token.');
-            }
-            throw new Error(`Failed to fetch branches: ${branchesRes.statusText}`);
-        }
-
-        const branches = await branchesRes.json() as Array<{ name: string; commit: { sha: string } }>;
-        let defaultBranch = defaultBranchFromApi ?? 'main';
-
-        for (const branch of branches) {
-            refs.set(branch.name, branch.commit.sha);
-            if (!defaultBranchFromApi && (branch.name === 'main' || branch.name === 'master')) {
-                defaultBranch = branch.name;
-            }
-        }
-
+        const refsBySha = buildRefsBySha(refs);
+        let interrupted = false;
         let page = 1;
         const perPage = 100;
-        const maxPages = maxCommits === Infinity ? 1000 : Math.ceil(maxCommits / perPage);
+        const remaining = maxCommits === Infinity ? Infinity : Math.max(0, maxCommits - commits.size);
+        const maxPages = remaining === Infinity ? 1000 : Math.ceil(remaining / perPage);
 
         while (page <= maxPages && commits.size < maxCommits) {
             const commitsRes = await fetch(
-                `https://api.github.com/repos/${owner}/${repo}/commits?per_page=${perPage}&page=${page}${untilParam}`,
-                { headers: createGitHubHeaders(authToken) }
+                `https://api.github.com/repos/${owner}/${repo}/commits?per_page=${perPage}&page=${page}${shaParam}${untilParam}`,
+                { headers }
             );
 
             if (!commitsRes.ok) {
-                if (page === 1) {
+                if (page === 1 && commits.size === 0) {
                     if (commitsRes.status === 401) {
                         throw new Error('GitHub authentication failed. Check your access token.');
                     }
@@ -200,6 +265,7 @@ export async function parseGitHubRepo(
                     }
                     throw new Error(`Failed to fetch commits: ${commitsRes.statusText}`);
                 }
+                interrupted = true;
                 break;
             }
 
@@ -213,16 +279,14 @@ export async function parseGitHubRepo(
             }>;
 
             if (pageCommits.length === 0) break;
-            if (page === 1) newestSha = pageCommits[0].sha;
+            if (page === 1 && !newestSha) newestSha = pageCommits[0].sha;
 
+            let addedOnPage = 0;
             for (const commit of pageCommits) {
                 if (commits.has(commit.sha)) continue;
                 if (commits.size >= maxCommits) break;
 
-                const branchHints: string[] = [];
-                for (const [name, sha] of refs) {
-                    if (sha === commit.sha) branchHints.push(name);
-                }
+                const branchHints = refsBySha.get(commit.sha);
 
                 commits.set(commit.sha, {
                     id: commit.sha,
@@ -230,8 +294,9 @@ export async function parseGitHubRepo(
                     authorName: commit.commit.author.name,
                     authoredAt: new Date(commit.commit.author.date).getTime(),
                     messageSubject: commit.commit.message.split('\n')[0],
-                    branchHints: branchHints.length > 0 ? branchHints : undefined,
+                    branchHints: branchHints ? [...branchHints] : undefined,
                 });
+                addedOnPage++;
             }
 
             if (onProgress) {
@@ -239,7 +304,7 @@ export async function parseGitHubRepo(
             }
 
             if (commits.size >= maxCommits) break;
-            if (pageCommits.length < perPage) break;
+            if (pageCommits.length < perPage || (shaParam && addedOnPage === 0)) break;
             page++;
         }
 
@@ -253,7 +318,10 @@ export async function parseGitHubRepo(
             await addGitHubLineCounts(owner, repo, defaultBranch, authToken, commits);
         }
 
-        return buildRepoGraph(commits, refs, defaultBranch);
+        const graph = buildRepoGraph(commits, refs, defaultBranch);
+        if (interrupted) graph.coverageWarning = 'The provider stopped returning pages. Try importing again later.';
+        else if (commits.size >= maxCommits) graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+        return graph;
     } catch (err) {
         if (err instanceof TypeError && err.message.includes('fetch')) {
             throw new Error('Network error. Please check your connection and try again.', { cause: err });
@@ -329,7 +397,7 @@ export async function parseBitbucketRepo(
     urlOrPath: string,
     options: GitRepoImportOptions = {}
 ): Promise<RepoGraph> {
-    const { maxCommits = 1000, onProgress, authToken, until } = options;
+    const { maxCommits = 1000, onProgress, authToken, until, existingGraph } = options;
     const parsed = parseBitbucketUrl(urlOrPath);
     if (!parsed) {
         throw new Error('Invalid Bitbucket URL. Use format: https://bitbucket.org/owner/repo or owner/repo');
@@ -338,35 +406,55 @@ export async function parseBitbucketRepo(
     const { owner, repo } = parsed;
     const commits = new Map<string, CommitNode>();
     const refs = new Map<string, string>();
+    const headers = createBitbucketHeaders(authToken);
 
     try {
-        const repoInfoRes = await fetch(
-            `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}`,
-            { headers: createBitbucketHeaders(authToken) }
-        );
+        let defaultBranch = 'main';
+        let newestHash: string | null = existingGraph?.defaultHead || null;
+        let nextUrl: string | null = `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/commits?pagelen=100`;
+        let skipBranchFetch = false;
 
-        if (!repoInfoRes.ok) {
-            if (repoInfoRes.status === 401 || repoInfoRes.status === 403) {
-                throw new Error('Bitbucket authentication failed or access denied. Check your username/app password.');
+        if (existingGraph && existingGraph.commits.size > 0) {
+            for (const [id, commit] of existingGraph.commits) commits.set(id, commit);
+            for (const [name, sha] of existingGraph.heads) refs.set(name, sha);
+            defaultBranch = inferDefaultBranch(existingGraph);
+            skipBranchFetch = refs.size > 0;
+            const resumeSha = findResumeSha(existingGraph);
+            if (!resumeSha || commits.size >= maxCommits) {
+                const graph = buildRepoGraph(commits, refs, defaultBranch);
+                if (commits.size >= maxCommits && resumeSha) {
+                    graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+                }
+                return graph;
             }
-            if (repoInfoRes.status === 404) {
-                throw new Error(`Repository not found: ${owner}/${repo}`);
+            nextUrl = `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/commits/${encodeURIComponent(resumeSha)}?pagelen=100`;
+        } else {
+            const repoInfoRes = await fetch(
+                `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}`,
+                { headers }
+            );
+
+            if (!repoInfoRes.ok) {
+                if (repoInfoRes.status === 401 || repoInfoRes.status === 403) {
+                    throw new Error('Bitbucket authentication failed or access denied. Check your username/app password.');
+                }
+                if (repoInfoRes.status === 404) {
+                    throw new Error(`Repository not found: ${owner}/${repo}`);
+                }
+                throw new Error(`Failed to fetch repository: ${repoInfoRes.statusText}`);
             }
-            throw new Error(`Failed to fetch repository: ${repoInfoRes.statusText}`);
+
+            const repoInfo = await repoInfoRes.json() as { mainbranch?: { name?: string } };
+            defaultBranch = repoInfo.mainbranch?.name ?? 'main';
         }
-
-        const repoInfo = await repoInfoRes.json() as { mainbranch?: { name?: string } };
-        const defaultBranch = repoInfo.mainbranch?.name ?? 'main';
 
         // Fetch commits with pagination. Bitbucket can't be asked for history
         // as of a date, so newer commits are skipped here and paging carries
         // on until enough older ones turn up.
-        let newestHash: string | null = null;
-        let nextUrl: string | null = `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/commits?pagelen=100`;
-
         while (nextUrl && commits.size < maxCommits) {
-            const commitsRes = await fetch(nextUrl, { headers: createBitbucketHeaders(authToken) });
+            const commitsRes = await fetch(nextUrl, { headers });
             if (!commitsRes.ok) {
+                if (commits.size > 0) break;
                 if (commitsRes.status === 401 || commitsRes.status === 403) {
                     throw new Error('Bitbucket authentication failed or access denied. Check your username/app password.');
                 }
@@ -405,15 +493,17 @@ export async function parseBitbucketRepo(
             nextUrl = data.next ?? null;
         }
 
-        const branchesRes = await fetch(
-            `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/refs/branches?pagelen=100`,
-            { headers: createBitbucketHeaders(authToken) }
-        );
+        if (!skipBranchFetch) {
+            const branchesRes = await fetch(
+                `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/refs/branches?pagelen=100`,
+                { headers }
+            );
 
-        if (branchesRes.ok) {
-            const branchesData = await branchesRes.json() as { values: Array<{ name: string; target: { hash: string } }> };
-            for (const branch of branchesData.values) {
-                refs.set(branch.name, branch.target.hash);
+            if (branchesRes.ok) {
+                const branchesData = await branchesRes.json() as { values: Array<{ name: string; target: { hash: string } }> };
+                for (const branch of branchesData.values) {
+                    refs.set(branch.name, branch.target.hash);
+                }
             }
         }
 
@@ -432,7 +522,9 @@ export async function parseBitbucketRepo(
             refsAsOf(refs, commits, defaultBranch, newestHash);
         }
 
-        return buildRepoGraph(commits, refs, defaultBranch);
+        const graph = buildRepoGraph(commits, refs, defaultBranch);
+        if (commits.size >= maxCommits) graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+        return graph;
     } catch (err) {
         if (err instanceof TypeError && err.message.includes('fetch')) {
             throw new Error('Network error. Please check your connection and try again.', { cause: err });
@@ -448,9 +540,9 @@ export async function parseGitLabRepo(
     urlOrPath: string,
     options: GitRepoImportOptions = {}
 ): Promise<RepoGraph> {
-    const { maxCommits = 1000, onProgress, authToken, until } = options;
+    const { maxCommits = 1000, onProgress, authToken, until, existingGraph } = options;
     const untilParam = until ? `&until=${encodeURIComponent(new Date(until).toISOString())}` : '';
-    let newestId: string | null = null;
+    let newestId: string | null = existingGraph?.defaultHead || null;
     const projectPath = parseGitLabProjectPath(urlOrPath);
     if (!projectPath) {
         throw new Error('Invalid GitLab URL. Use format: https://gitlab.com/group/repo, https://gitlab.com/group/subgroup/repo, or group/subgroup/repo');
@@ -458,43 +550,64 @@ export async function parseGitLabRepo(
     const commits = new Map<string, CommitNode>();
     const refs = new Map<string, string>();
     const encodedProjectPath = encodeURIComponent(projectPath);
+    const headers = createGitLabHeaders(authToken);
 
     try {
-        const repoInfoRes = await fetch(
-            `https://gitlab.com/api/v4/projects/${encodedProjectPath}`,
-            { headers: createGitLabHeaders(authToken) }
-        );
-
-        if (!repoInfoRes.ok) {
-            if (repoInfoRes.status === 401 || repoInfoRes.status === 403) {
-                throw new Error('GitLab authentication failed or access denied. Check your access token.');
-            }
-            if (repoInfoRes.status === 404) {
-                throw new Error(`Repository not found: ${projectPath}`);
-            }
-            throw new Error(`Failed to fetch repository: ${repoInfoRes.statusText}`);
-        }
-
-        const repoInfo = await repoInfoRes.json() as { default_branch?: string };
-        const defaultBranch = repoInfo.default_branch ?? 'main';
-
+        let defaultBranch = 'main';
         let page = 1;
         const perPage = 100;
+        let skipBranchFetch = false;
+
+        if (existingGraph && existingGraph.commits.size > 0) {
+            for (const [id, commit] of existingGraph.commits) commits.set(id, commit);
+            for (const [name, sha] of existingGraph.heads) refs.set(name, sha);
+            defaultBranch = inferDefaultBranch(existingGraph);
+            skipBranchFetch = refs.size > 0;
+            if (!findResumeSha(existingGraph) || commits.size >= maxCommits) {
+                const graph = buildRepoGraph(commits, refs, defaultBranch);
+                if (commits.size >= maxCommits) {
+                    graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+                }
+                return graph;
+            }
+            page = Math.floor(commits.size / perPage) + 1;
+        } else {
+            const repoInfoRes = await fetch(
+                `https://gitlab.com/api/v4/projects/${encodedProjectPath}`,
+                { headers }
+            );
+
+            if (!repoInfoRes.ok) {
+                if (repoInfoRes.status === 401 || repoInfoRes.status === 403) {
+                    throw new Error('GitLab authentication failed or access denied. Check your access token.');
+                }
+                if (repoInfoRes.status === 404) {
+                    throw new Error(`Repository not found: ${projectPath}`);
+                }
+                throw new Error(`Failed to fetch repository: ${repoInfoRes.statusText}`);
+            }
+
+            const repoInfo = await repoInfoRes.json() as { default_branch?: string };
+            defaultBranch = repoInfo.default_branch ?? 'main';
+        }
+
+        let interrupted = false;
         const maxPages = maxCommits === Infinity ? 1000 : Math.ceil(maxCommits / perPage);
 
         while (page <= maxPages && commits.size < maxCommits) {
             const commitsRes = await fetch(
                 `https://gitlab.com/api/v4/projects/${encodedProjectPath}/repository/commits?per_page=${perPage}&page=${page}&with_stats=true${untilParam}`,
-                { headers: createGitLabHeaders(authToken) }
+                { headers }
             );
 
             if (!commitsRes.ok) {
-                if (page === 1) {
+                if (page === 1 && commits.size === 0) {
                     if (commitsRes.status === 401 || commitsRes.status === 403) {
                         throw new Error('GitLab authentication failed or access denied. Check your access token.');
                     }
                     throw new Error(`Failed to fetch commits: ${commitsRes.statusText}`);
                 }
+                interrupted = true;
                 break;
             }
 
@@ -509,10 +622,11 @@ export async function parseGitLabRepo(
                 stats?: { additions?: number; deletions?: number };
             }>;
 
-            if (page === 1 && pageCommits.length > 0) newestId = pageCommits[0].id;
+            if (page === 1 && !newestId && pageCommits.length > 0) newestId = pageCommits[0].id;
 
             for (const commit of pageCommits) {
                 if (commits.has(commit.id)) continue;
+                if (commits.size >= maxCommits) break;
 
                 commits.set(commit.id, {
                     id: commit.id,
@@ -535,15 +649,17 @@ export async function parseGitLabRepo(
             page++;
         }
 
-        const branchesRes = await fetch(
-            `https://gitlab.com/api/v4/projects/${encodedProjectPath}/repository/branches?per_page=100`,
-            { headers: createGitLabHeaders(authToken) }
-        );
+        if (!skipBranchFetch) {
+            const branchesRes = await fetch(
+                `https://gitlab.com/api/v4/projects/${encodedProjectPath}/repository/branches?per_page=100`,
+                { headers }
+            );
 
-        if (branchesRes.ok) {
-            const branches = await branchesRes.json() as Array<{ name: string; commit: { id: string } }>;
-            for (const branch of branches) {
-                refs.set(branch.name, branch.commit.id);
+            if (branchesRes.ok) {
+                const branches = await branchesRes.json() as Array<{ name: string; commit: { id: string } }>;
+                for (const branch of branches) {
+                    refs.set(branch.name, branch.commit.id);
+                }
             }
         }
 
@@ -553,7 +669,10 @@ export async function parseGitLabRepo(
 
         if (until) refsAsOf(refs, commits, defaultBranch, newestId);
 
-        return buildRepoGraph(commits, refs, defaultBranch);
+        const graph = buildRepoGraph(commits, refs, defaultBranch);
+        if (interrupted) graph.coverageWarning = 'The provider stopped returning pages. Try importing again later.';
+        else if (commits.size >= maxCommits) graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+        return graph;
     } catch (err) {
         if (err instanceof TypeError && err.message.includes('fetch')) {
             throw new Error('Network error. Please check your connection and try again.', { cause: err });
@@ -628,11 +747,16 @@ export async function parseGitFolder(entries: GitFolderEntry[]): Promise<RepoGra
     const prefix = candidates.find((c) => c.offset === outermost)!.path.slice(0, outermost);
     const fs = createMemoryFS();
 
-    for (const { entry, path, offset } of candidates) {
-        if (offset !== outermost || !path.startsWith(prefix)) continue;
-        const gitPath = path.slice(offset);
-        if (!GIT_DIR_NEEDED.test(gitPath)) continue;
-        await fs.writeFile(gitPath, new Uint8Array(await entry.read()));
+    const needed = candidates.filter(
+        ({ path, offset }) => offset === outermost && path.startsWith(prefix) && GIT_DIR_NEEDED.test(path.slice(offset))
+    );
+    const BATCH = 16;
+    for (let i = 0; i < needed.length; i += BATCH) {
+        const chunk = needed.slice(i, i + BATCH);
+        const buffers = await Promise.all(chunk.map(({ entry }) => entry.read()));
+        for (let k = 0; k < chunk.length; k++) {
+            await fs.writeFile(chunk[k].path.slice(chunk[k].offset), new Uint8Array(buffers[k]));
+        }
     }
 
     return parseFromFS(fs, '.');
@@ -697,6 +821,7 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
         throw new Error('No commits found in repository');
     }
 
+    const refsBySha = buildRefsBySha(refs);
     const visited = new Set<string>();
     const toVisit: string[] = Array.from(refs.values());
     const failedReads: string[] = [];
@@ -717,12 +842,7 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
             const parsed = parseCommitObject(commitData.data);
             if (!parsed) continue;
 
-            const branchHints: string[] = [];
-            for (const [name, sha] of refs) {
-                if (sha === oid) {
-                    branchHints.push(name);
-                }
-            }
+            const branchHints = refsBySha.get(oid);
 
             const node: CommitNode = {
                 id: oid,
@@ -730,7 +850,7 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
                 authorName: parsed.authorName,
                 authoredAt: parsed.authoredAt,
                 messageSubject: parsed.message.split('\n')[0],
-                branchHints: branchHints.length > 0 ? branchHints : undefined,
+                branchHints: branchHints ? [...branchHints] : undefined,
             };
 
             commits.set(oid, node);
@@ -747,14 +867,16 @@ async function parseFromFS(fs: MemoryFS, _dir: string): Promise<RepoGraph> {
 
     if (failedReads.length > 0) {
         debugWarn('Git Import', `Could not read ${failedReads.length} objects:`, failedReads.slice(0, 5));
-        debugWarn('Git Import', `Pack index has ${packIndex?.offsets.size || 0} objects`);
+        debugWarn('Git Import', `Pack index has ${packIndex?.totalObjects || 0} objects`);
     }
 
     if (commits.size === 0) {
         throw new Error('No commits could be read from repository. Make sure your ZIP includes .git/objects.');
     }
 
-    return buildRepoGraph(commits, refs, defaultBranch);
+    const graph = buildRepoGraph(commits, refs, defaultBranch);
+    if (failedReads.length) graph.coverageWarning = 'Some Git objects could not be read.';
+    return graph;
 }
 
 async function readLooseRefs(fs: MemoryFS): Promise<Map<string, string>> {
@@ -788,9 +910,9 @@ async function readGitObject(
         const nullIdx = decompressed.indexOf(0);
         if (nullIdx === -1) return null;
         
-        const header = new TextDecoder().decode(decompressed.slice(0, nullIdx));
+        const header = textDecoder.decode(decompressed.subarray(0, nullIdx));
         const [type] = header.split(' ');
-        const data = decompressed.slice(nullIdx + 1);
+        const data = decompressed.subarray(nullIdx + 1);
         
         return { type, data };
     } catch {
@@ -804,51 +926,110 @@ async function readGitObject(
     return null;
 }
 
-interface PackIndex {
+interface PackIndexEntry {
     packPath: string;
-    offsets: Map<string, number>;
-    extendedOffsets?: Map<string, { packPath: string; offset: number }>;
+    idxData: Uint8Array;
+    view: DataView;
+    totalObjects: number;
+    shaTableStart: number;
+    offsetTableStart: number;
+    largeOffsetTableStart: number;
+    packData?: Uint8Array;
+    objectCache: Map<number, { type: string; data: Uint8Array }>;
+}
+
+interface PackIndex {
+    packs: PackIndexEntry[];
+    totalObjects: number;
+}
+
+const MAX_PACK_OBJECT_CACHE = 4096;
+
+function hexToBytes20(hex: string, out: Uint8Array): boolean {
+    if (hex.length !== 40) return false;
+    for (let i = 0; i < 20; i++) {
+        const hi = hexNibble(hex.charCodeAt(i * 2));
+        const lo = hexNibble(hex.charCodeAt(i * 2 + 1));
+        if (hi < 0 || lo < 0) return false;
+        out[i] = (hi << 4) | lo;
+    }
+    return true;
+}
+
+function hexNibble(code: number): number {
+    if (code >= 48 && code <= 57) return code - 48;
+    if (code >= 97 && code <= 102) return code - 87;
+    if (code >= 65 && code <= 70) return code - 55;
+    return -1;
+}
+
+const lookupShaScratch = new Uint8Array(20);
+
+function findOffsetInPackEntry(entry: PackIndexEntry, shaBytes: Uint8Array): number | undefined {
+    const firstByte = shaBytes[0];
+    let lo = firstByte === 0 ? 0 : entry.view.getUint32(8 + (firstByte - 1) * 4);
+    let hi = entry.view.getUint32(8 + firstByte * 4) - 1;
+    const { idxData, shaTableStart } = entry;
+
+    while (lo <= hi) {
+        const mid = (lo + hi) >>> 1;
+        const pos = shaTableStart + mid * 20;
+        let cmp = 0;
+        for (let k = 0; k < 20; k++) {
+            const diff = idxData[pos + k] - shaBytes[k];
+            if (diff !== 0) {
+                cmp = diff;
+                break;
+            }
+        }
+        if (cmp === 0) {
+            const offset32 = entry.view.getUint32(entry.offsetTableStart + mid * 4);
+            if (offset32 & 0x80000000) {
+                const largeIdx = offset32 & 0x7fffffff;
+                const largePos = entry.largeOffsetTableStart + largeIdx * 8;
+                const high = entry.view.getUint32(largePos);
+                const low = entry.view.getUint32(largePos + 4);
+                return high * 0x100000000 + low;
+            }
+            return offset32;
+        }
+        if (cmp < 0) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return undefined;
 }
 
 /**
- * Load ALL pack index files (repos can have multiple packs)
+ * Load ALL pack index files (repos can have multiple packs) without decoding
+ * every blob/tree SHA upfront: lookups binary-search the v2 fanout table directly.
  */
 async function loadPackIndex(fs: MemoryFS): Promise<PackIndex | null> {
     try {
         const packDir = await fs.readdir('.git/objects/pack');
         const idxFiles = packDir.filter(f => f.endsWith('.idx'));
-        const packFiles = packDir.filter(f => f.endsWith('.pack'));
+        const packFiles = new Set(packDir.filter(f => f.endsWith('.pack')));
         
-        if (idxFiles.length === 0 || packFiles.length === 0) return null;
+        if (idxFiles.length === 0 || packFiles.size === 0) return null;
 
-        const allOffsets = new Map<string, { packPath: string; offset: number }>();
+        const packs: PackIndexEntry[] = [];
+        let totalObjects = 0;
         
         for (const idxFile of idxFiles) {
             const packName = idxFile.replace('.idx', '.pack');
-            if (!packFiles.includes(packName)) continue;
+            if (!packFiles.has(packName)) continue;
             
             const idxData = await fs.readFile(`.git/objects/pack/${idxFile}`);
-            const offsets = parsePackIndex(idxData);
-            const packPath = `.git/objects/pack/${packName}`;
-            
-            for (const [sha, offset] of offsets) {
-                allOffsets.set(sha, { packPath, offset });
+            const entry = parsePackIndexMeta(idxData, `.git/objects/pack/${packName}`);
+            if (entry) {
+                packs.push(entry);
+                totalObjects += entry.totalObjects;
             }
         }
         
-        debugLog('loadPackIndex', `Loaded ${idxFiles.length} pack(s) with ${allOffsets.size} total objects`);
+        if (packs.length === 0) return null;
+        debugLog('loadPackIndex', `Loaded ${packs.length} pack(s) with ${totalObjects} total objects`);
         
-        // Create a simple offsets map for backward compatibility
-        const simpleOffsets = new Map<string, number>();
-        for (const [sha, info] of allOffsets) {
-            simpleOffsets.set(sha, info.offset);
-        }
-        
-        return {
-            packPath: idxFiles.length === 1 ? `.git/objects/pack/${idxFiles[0].replace('.idx', '.pack')}` : '',
-            offsets: simpleOffsets,
-            extendedOffsets: allOffsets,
-        };
+        return { packs, totalObjects };
     } catch (err) {
         // A repo with no packfiles (everything still loose) is normal, not an error.
         if ((err as { code?: string }).code !== 'ENOENT') debugError('loadPackIndex', 'Error:', err);
@@ -857,87 +1038,59 @@ async function loadPackIndex(fs: MemoryFS): Promise<PackIndex | null> {
 }
 
 /**
- * Parse a pack index file (v2 format)
+ * Parse a v2 pack index header & section offsets without decoding all SHAs.
  */
-function parsePackIndex(data: Uint8Array): Map<string, number> {
-    const offsets = new Map<string, number>();
+function parsePackIndexMeta(data: Uint8Array, packPath: string): PackIndexEntry | null {
+    if (data.byteLength < 8 + 256 * 4) return null;
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     
     const magic = view.getUint32(0);
     if (magic !== 0xff744f63) {
-        // v1 format - not commonly used anymore
-        return offsets;
+        return null;
     }
     
     const version = view.getUint32(4);
-    if (version !== 2) return offsets;
+    if (version !== 2) return null;
 
-    // Fanout table at offset 8, 256 entries of 4 bytes each
     const fanoutEnd = 8 + 256 * 4;
     const totalObjects = view.getUint32(fanoutEnd - 4);
-    
     const shaTableStart = fanoutEnd;
     const shaTableEnd = shaTableStart + totalObjects * 20;
-    
-    // CRC table (skip)
     const crcTableEnd = shaTableEnd + totalObjects * 4;
-    
     const offsetTableStart = crcTableEnd;
-    const offsetTableEnd = offsetTableStart + totalObjects * 4;
-    
-    // 64-bit offset table comes after (if any large offsets exist)
-    const largeOffsetTableStart = offsetTableEnd;
-    
-    for (let i = 0; i < totalObjects; i++) {
-        const shaOffset = shaTableStart + i * 20;
-        const sha = Array.from(data.slice(shaOffset, shaOffset + 20))
-            .map(b => b.toString(16).padStart(2, '0'))
-            .join('');
-        
-        const offset32 = view.getUint32(offsetTableStart + i * 4);
-        
-        // Check MSB - if set, this is an index into the 64-bit offset table
-        if (offset32 & 0x80000000) {
-            const largeOffsetIndex = offset32 & 0x7fffffff;
-            const largeOffsetPos = largeOffsetTableStart + largeOffsetIndex * 8;
-            // Read 64-bit offset (JavaScript can handle up to 2^53 safely)
-            const high = view.getUint32(largeOffsetPos);
-            const low = view.getUint32(largeOffsetPos + 4);
-            const offset64 = high * 0x100000000 + low;
-            offsets.set(sha, offset64);
-        } else {
-            offsets.set(sha, offset32);
-        }
-    }
-    
-    return offsets;
+    const largeOffsetTableStart = offsetTableStart + totalObjects * 4;
+
+    return {
+        packPath,
+        idxData: data,
+        view,
+        totalObjects,
+        shaTableStart,
+        offsetTableStart,
+        largeOffsetTableStart,
+        objectCache: new Map(),
+    };
 }
 
 async function readPackedObject(
     fs: MemoryFS,
     oid: string,
-    packIndex: PackIndex & { extendedOffsets?: Map<string, { packPath: string; offset: number }> }
+    packIndex: PackIndex
 ): Promise<{ type: string; data: Uint8Array } | null> {
-    // Use extended offsets if available (includes pack path per object)
-    const extendedInfo = packIndex.extendedOffsets?.get(oid);
-    if (extendedInfo) {
+    if (!hexToBytes20(oid, lookupShaScratch)) return null;
+    for (const pack of packIndex.packs) {
+        const offset = findOffsetInPackEntry(pack, lookupShaScratch);
+        if (offset === undefined) continue;
         try {
-            const packData = await fs.readFile(extendedInfo.packPath);
-            return readPackObject(packData, extendedInfo.offset, packIndex, fs);
+            if (!pack.packData) {
+                pack.packData = await fs.readFile(pack.packPath);
+            }
+            return readPackObject(pack.packData, offset, pack, packIndex, fs);
         } catch {
             return null;
         }
     }
-    
-    const offset = packIndex.offsets.get(oid);
-    if (offset === undefined) return null;
-
-    try {
-        const packData = await fs.readFile(packIndex.packPath);
-        return readPackObject(packData, offset, packIndex, fs);
-    } catch {
-        return null;
-    }
+    return null;
 }
 
 /**
@@ -960,6 +1113,7 @@ function inflatePackData(data: Uint8Array): Uint8Array {
 function readPackObject(
     packData: Uint8Array,
     offset: number,
+    packEntry: PackIndexEntry,
     packIndex: PackIndex,
     _fs: MemoryFS,
     depth: number = 0
@@ -970,6 +1124,9 @@ function readPackObject(
     if (depth > 50) return null;
     
     if (offset < 0 || offset >= packData.length) return null;
+
+    const cached = packEntry.objectCache.get(offset);
+    if (cached) return cached;
     
     try {
         let pos = offset;
@@ -984,12 +1141,8 @@ function readPackObject(
             size |= (byte & 0x7f) << shift;
             shift += 7;
         }
-        
-        // Debug logging for problematic offsets (only in development)
-        if (depth === 0 && offset > 2780000 && offset < 2790000) {
-            const headerBytes = Array.from(packData.slice(offset, offset + 20)).map(b => b.toString(16).padStart(2, '0')).join(' ');
-            debugLog('readPackObject', `offset=${offset} type=${type} (${types[type]}) size=${size} pos=${pos} headerBytes=${headerBytes}`);
-        }
+
+        let resolved: { type: string; data: Uint8Array } | null = null;
 
         if (type === 6) {
             // OFS_DELTA - offset delta
@@ -1002,34 +1155,33 @@ function readPackObject(
             }
             // Pack files use raw DEFLATE (no zlib header)
             const deltaData = inflatePackData(packData.subarray(pos));
-            const baseResult = readPackObject(packData, offset - baseOffset, packIndex, _fs, depth + 1);
+            const baseResult = readPackObject(packData, offset - baseOffset, packEntry, packIndex, _fs, depth + 1);
             if (!baseResult) return null;
-            const result = applyDelta(baseResult.data, deltaData);
-            return { type: baseResult.type, data: result };
-        }
-        
-        if (type === 7) {
+            resolved = { type: baseResult.type, data: applyDelta(baseResult.data, deltaData) };
+        } else if (type === 7) {
             // REF_DELTA - reference delta
-            const baseOid = Array.from(packData.slice(pos, pos + 20))
-                .map(b => b.toString(16).padStart(2, '0'))
-                .join('');
+            const baseShaBytes = packData.subarray(pos, pos + 20);
             pos += 20;
             const deltaData = inflatePackData(packData.subarray(pos));
             
-            const baseOffset = packIndex.offsets.get(baseOid);
+            const baseOffset = findOffsetInPackEntry(packEntry, baseShaBytes);
             if (baseOffset === undefined) {
-                // Base object not in this pack - might be a loose object or in another pack
                 return null;
             }
-            const baseResult = readPackObject(packData, baseOffset, packIndex, _fs, depth + 1);
+            const baseResult = readPackObject(packData, baseOffset, packEntry, packIndex, _fs, depth + 1);
             if (!baseResult) return null;
-            const result = applyDelta(baseResult.data, deltaData);
-            return { type: baseResult.type, data: result };
+            resolved = { type: baseResult.type, data: applyDelta(baseResult.data, deltaData) };
+        } else {
+            // Non-delta object - decompress and return (raw DEFLATE)
+            const objectData = inflatePackData(packData.subarray(pos));
+            resolved = { type: types[type] || 'unknown', data: objectData.subarray(0, size) };
         }
 
-        // Non-delta object - decompress and return (raw DEFLATE)
-        const objectData = inflatePackData(packData.subarray(pos));
-        return { type: types[type] || 'unknown', data: objectData.slice(0, size) };
+        if (resolved && depth > 0) {
+            if (packEntry.objectCache.size >= MAX_PACK_OBJECT_CACHE) packEntry.objectCache.clear();
+            packEntry.objectCache.set(offset, resolved);
+        }
+        return resolved;
     } catch (err) {
         if (depth === 0) {
             debugError('readPackObject', 'Error at offset', offset, ':', err);
@@ -1073,10 +1225,10 @@ function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
             if (cmd & 0x20) copySize |= delta[pos++] << 8;
             if (cmd & 0x40) copySize |= delta[pos++] << 16;
             if (copySize === 0) copySize = 0x10000;
-            result.set(base.slice(copyOffset, copyOffset + copySize), resultPos);
+            result.set(base.subarray(copyOffset, copyOffset + copySize), resultPos);
             resultPos += copySize;
         } else if (cmd > 0) {
-            result.set(delta.slice(pos, pos + cmd), resultPos);
+            result.set(delta.subarray(pos, pos + cmd), resultPos);
             pos += cmd;
             resultPos += cmd;
         }
@@ -1091,12 +1243,12 @@ function parseCommitObject(data: Uint8Array): {
     authoredAt: number;
     message: string;
 } | null {
-    const text = new TextDecoder().decode(data);
+    const text = textDecoder.decode(data);
     const lines = text.split('\n');
     
     const parents: string[] = [];
     let authorName = 'Unknown';
-    let authoredAt = Date.now();
+    let authoredAt = Number.NaN;
     let messageStart = 0;
     
     for (let i = 0; i < lines.length; i++) {
@@ -1125,7 +1277,7 @@ function parseCommitObject(data: Uint8Array): {
 async function readTextFile(fs: MemoryFS, path: string): Promise<string | null> {
     try {
         const data = await fs.readFile(path);
-        return new TextDecoder().decode(data);
+        return textDecoder.decode(data);
     } catch {
         return null;
     }

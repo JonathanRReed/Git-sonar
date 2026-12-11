@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type SubmitEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type DragEvent, type SubmitEvent } from 'react';
 import { formatMomentDate, makeMoment, useGraphStore } from '@lib/store/graph-store';
 import { snapshotGraphAt } from '@lib/git/graph';
 import type { RepoGraph } from '@lib/git/types';
 import { cleanSourceName, parseRepoInput, repoDisplayName } from '@lib/utils/repo-name';
+import { currentYear, githubLogin, profileYears } from '@lib/git/profile';
 import { debugError } from '@lib/utils/debug';
 
 const DEFAULT_MAX_COMMITS = 1000;
@@ -73,12 +74,24 @@ function dotPosition(i: number): { left: string; top: string; big: boolean } {
   };
 }
 
+const noSubscription = () => () => {};
+function initialProfile() {
+  const params = new URLSearchParams(window.location.search);
+  return params.has('profile') ? githubLogin(params.get('profile') ?? '') ?? '' : null;
+}
+
 export function ImportPanel() {
   const {
     setGraph, setLoading, setError, setRepoPath, setAuthToken, setCurrentDemo, setSourceName, setImportStatus, setMoment,
     authToken, isLoading, error, importStatus, moment,
   } = useGraphStore();
   const [isDragging, setIsDragging] = useState(false);
+  const prefill = useSyncExternalStore(noSubscription, initialProfile, () => null);
+  const [mode, setProfileMode] = useState<boolean | null>(null);
+  const [loginInput, setProfileInput] = useState<string | null>(null);
+  const profileMode = mode ?? prefill !== null;
+  const profileInput = loginInput ?? prefill ?? '';
+  const [year, setYear] = useState(currentYear);
   const [repoUrl, setRepoUrl] = useState('');
   const [tokenInput, setTokenInput] = useState(authToken ?? '');
   const [showToken, setShowToken] = useState(false);
@@ -118,6 +131,18 @@ export function ImportPanel() {
     return () => window.clearInterval(id);
   }, [isLoading]);
 
+  function submitProfile(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const login = githubLogin(profileInput);
+    if (!login) {
+      setError('Enter a GitHub username or profile link. Use Repository for a repo link.');
+      return;
+    }
+    setProfileMode(true);
+    setProfileInput(login);
+    useGraphStore.getState().openProfile({ login, year });
+  }
+
   const loadSample = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -136,6 +161,13 @@ export function ImportPanel() {
     async (rawUrl: string) => {
       if (!rawUrl.trim()) return;
 
+      const login = githubLogin(rawUrl);
+      if (login) {
+        setProfileMode(true);
+        setProfileInput(login);
+        setError(null);
+        return;
+      }
       const { provider, path: url } = parseRepoInput(rawUrl);
       const name = repoDisplayName(url, null);
       setLoading(true);
@@ -309,6 +341,27 @@ export function ImportPanel() {
       onDragLeave={handleDragLeave}
     >
       <div className="desk__ask">
+        <div className="g-seg desk__source" role="group" aria-label="History source">
+          <button type="button" disabled={isLoading} aria-pressed={!profileMode} onClick={() => { setProfileMode(false); setError(null); }}>Repository</button>
+          <button type="button" disabled={isLoading} aria-pressed={profileMode} onClick={() => { setProfileMode(true); setError(null); }}>GitHub profile</button>
+        </div>
+        {profileMode ? <>
+          <h1>Git Wrapped</h1>
+          <form onSubmit={submitProfile} className="desk__profile">
+            <label>GitHub username or profile link
+              <input className="g-field" value={profileInput} onChange={e => setProfileInput(e.target.value)}
+                placeholder="@username" autoCapitalize="off" autoComplete="off" spellCheck={false} disabled={isLoading} />
+            </label>
+            <label>Year
+              <select className="g-field" value={year} onChange={e => setYear(Number(e.target.value))} disabled={isLoading}>
+                {profileYears.map(y => <option key={y}>{y}</option>)}
+              </select>
+            </label>
+            <button className="g-btn g-btn--red" disabled={isLoading}>Make Git Wrapped</button>
+          </form>
+          <p className="desk__meter">The first search covers up to 1,000 commits on public default branches.</p>
+          <a className="desk__example" href="/app?demo=showcase&view=wrapped">See the sample repo's Wrapped</a>
+        </> : <>
         <h1>Pick a repo to start.</h1>
 
         <label className="desk__field-label" htmlFor="repository-url">Repo link</label>
@@ -324,7 +377,7 @@ export function ImportPanel() {
             spellCheck={false}
             value={repoUrl}
             onChange={(e) => setRepoUrl(e.target.value)}
-            placeholder="Paste a GitHub, GitLab, or Bitbucket link"
+            placeholder="GitHub, GitLab or Bitbucket URL"
             disabled={isLoading}
             aria-label="Repository URL"
           />
@@ -432,6 +485,8 @@ export function ImportPanel() {
         </details>
         </div>
 
+        <p className="desk__meter">Open any repo to make a poster or Git Wrapped.</p>
+        </>}
         <input
           ref={zipInputRef}
           id="repository-archive"
@@ -458,13 +513,14 @@ export function ImportPanel() {
             {error}
           </p>
         )}
-
-        <p className="desk__meter">
-          Code uploaded: <b>0 bytes</b>. There's no server to upload it to.
-        </p>
       </div>
 
-      <div className="desk__wall" aria-live="polite">
+      {profileMode && !isLoading ? <div className="desk__wall">
+        <a className="g-frame" href="/app?demo=showcase&view=wrapped">
+          <img src="/wrapped.svg" width="432" height="540" alt="Git Wrapped for the Project Atlas sample repo" />
+        </a>
+        <div className="g-label desk__label"><b>Project Atlas</b>Sample repo, 2022</div>
+      </div> : <div className="desk__wall" aria-live="polite">
         <div className="g-frame g-frame--oak desk__frame">
           <div className={`g-mat desk__mat ${isLoading ? 'is-busy' : ''}`}>
             <em>{isDragging ? 'Drop the zip here' : 'No repo loaded yet'}</em>
@@ -477,7 +533,7 @@ export function ImportPanel() {
           <b>{labelTitle}</b>
           <span>{labelLine}</span>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

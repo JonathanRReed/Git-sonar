@@ -8,7 +8,7 @@
  */
 
 import type { RepoGraph } from '@lib/git/types';
-import { generatePositionedNodes, generateEdges } from '@lib/git/graph';
+import { getGraphGeometry } from '@lib/git/graph';
 import { getTheme } from '@lib/themes';
 import { deriveArtSignals } from './signals';
 import { buildPalette, printSafe as printSafeColor, readableInk } from './palette';
@@ -31,10 +31,11 @@ function layoutSize(aspect: number, base = 1600): { w: number; h: number } {
 type GraphDerived = ReturnType<typeof computeDerived>;
 const derivedCache = new WeakMap<RepoGraph, GraphDerived>();
 function computeDerived(graph: RepoGraph) {
+    const { nodes, edges } = getGraphGeometry(graph);
     return {
         signals: deriveArtSignals(graph),
-        nodes: generatePositionedNodes(graph),
-        edges: generateEdges(graph),
+        nodes,
+        edges,
     };
 }
 function getDerived(graph: RepoGraph): GraphDerived {
@@ -46,6 +47,37 @@ function getDerived(graph: RepoGraph): GraphDerived {
     return d;
 }
 
+const MAX_SCENE_CACHE = 16;
+const sceneCache = new WeakMap<RepoGraph, Map<string, PosterRenderResult>>();
+
+function posterCacheKey(cfg: PosterConfig, repoName?: string): string {
+    const e = cfg.encoding;
+    return [
+        cfg.template,
+        cfg.themeId,
+        cfg.paletteMood,
+        cfg.layout,
+        cfg.size,
+        cfg.orientation,
+        cfg.dpi,
+        cfg.seed,
+        cfg.title,
+        cfg.subtitle,
+        cfg.showWatermark ? 1 : 0,
+        cfg.showSignature ? 1 : 0,
+        cfg.printSafe ? 1 : 0,
+        e.size,
+        e.hue,
+        e.density,
+        e.sizeScale,
+        e.weightScale,
+        e.turbulence,
+        e.densityAmount,
+        e.glow,
+        repoName ?? '',
+    ].join('\x1f');
+}
+
 export interface PosterRenderResult {
     scene: Scene;
     target: ResolvedSize;
@@ -55,6 +87,16 @@ export interface PosterRenderResult {
 }
 
 export function renderPoster(graph: RepoGraph, cfg: PosterConfig, repoName?: string): PosterRenderResult {
+    const cacheKey = posterCacheKey(cfg, repoName);
+    let byKey = sceneCache.get(graph);
+    const cached = byKey?.get(cacheKey);
+    if (cached) {
+        // Refresh LRU position
+        byKey!.delete(cacheKey);
+        byKey!.set(cacheKey, cached);
+        return cached;
+    }
+
     const theme = getTheme(cfg.themeId);
     const palette = buildPalette(theme, cfg.paletteMood);
     const { signals, nodes, edges } = getDerived(graph);
@@ -117,7 +159,17 @@ export function renderPoster(graph: RepoGraph, cfg: PosterConfig, repoName?: str
     }
     if (cfg.printSafe) scene = applyPrintSafe(scene);
 
-    return { scene, target, template, seedSource };
+    const result: PosterRenderResult = { scene, target, template, seedSource };
+    if (!byKey) {
+        byKey = new Map();
+        sceneCache.set(graph, byKey);
+    }
+    if (byKey.size >= MAX_SCENE_CACHE) {
+        const oldest = byKey.keys().next().value;
+        if (oldest !== undefined) byKey.delete(oldest);
+    }
+    byKey.set(cacheKey, result);
+    return result;
 }
 
 function formatStableDate(ms: number): string {

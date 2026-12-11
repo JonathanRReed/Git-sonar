@@ -107,7 +107,8 @@ export function authorColorer(ctx: TemplateContext): (name: string) => string {
     signals.rankedAuthors.forEach((a, i) => rank.set(a.name, i));
     // Beyond the first dozen, colours repeat; the eye cannot separate more anyway.
     const total = Math.max(2, Math.min(12, signals.authorCount));
-    return (name) => palette.categoryColor((rank.get(name) ?? 0) % total, total);
+    const table = Array.from({ length: total }, (_, i) => palette.categoryColor(i, total));
+    return (name) => table[(rank.get(name) ?? 0) % total];
 }
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];

@@ -97,14 +97,17 @@ const papers = [
 
 				<div class="hero__grid">
 					<div class="hero__text">
-						<h1 id="hero-title">Turn your Git repo into a poster.</h1>
+						<h1 id="hero-title">Turn your Git history into art.</h1>
 						<p class="hero__lede">
-							{BRAND.name} reads your commit history and turns it into a poster you can print &amp; frame.
-							It all runs right in your browser, so your code never leaves your computer.
+							Make a poster of one repo or see a year of commits across your public GitHub projects. Your code stays on your computer.
 						</p>
 						<a class="ticket" href="/app">
 							<span class="ticket__main"><b>Start a poster</b><i>bring any repo</i></span>
 							<span class="ticket__stub" aria-label="Price: free">Free</span>
+						</a>
+						<a class="year-ticket" href="/app?profile">
+							<img src="/wrapped.svg" width="64" height="80" alt="Sample repo" />
+							<span><b>Make Git Wrapped</b>Use a GitHub profile</span>
 						</a>
 					</div>
 
@@ -130,9 +133,9 @@ const papers = [
 						<div class="piece piece--yours">
 							<div class="g-frame g-frame--oak yours">
 								<form class="g-mat yours__mat" id="yours-form" action="/app" method="get">
-									<h2>Try your own repo.</h2>
+									<h2>Try a public repo.</h2>
 									<label for="yours-repo">Paste a GitHub, GitLab, or Bitbucket link.</label>
-									<input class="g-field" id="yours-repo" name="github" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="you/your-repo" />
+									<input class="g-field" id="yours-repo" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="you/your-repo" />
 									<button class="g-btn g-btn--red" type="submit">Make poster</button>
 									<a class="yours__alt yours__alt--inside" href="/app?demo=showcase">or load the sample repo</a>
 								</form>
@@ -250,6 +253,7 @@ const papers = [
 		<SiteFooter />
 
 		<script>
+			import { githubLogin } from "@lib/git/profile";
 			import { parseRepoInput } from "@lib/utils/repo-name";
 
 			// The empty frame: send a pasted repo to the studio, on the right provider.
@@ -263,7 +267,16 @@ const papers = [
 					window.location.assign("/app");
 					return;
 				}
+				const login = githubLogin(raw);
+				if (login) {
+					window.location.assign(`/app?profile=${encodeURIComponent(login)}`);
+					return;
+				}
 				const { provider, path } = parseRepoInput(raw);
+				if (!/^[\w.-]+(?:\/[\w.-]+)+$/.test(path)) {
+					window.location.assign("/app");
+					return;
+				}
 				const params = new URLSearchParams({ [provider]: path });
 				window.location.assign(`/app?${params.toString()}`);
 			});
@@ -336,6 +349,29 @@ const papers = [
 				font-family: var(--font-serif);
 				font-size: clamp(1.15rem, 1.5vw, 1.4rem);
 				line-height: 1.45;
+			}
+
+			.year-ticket {
+				display: flex;
+				align-items: center;
+				gap: 1rem;
+				width: fit-content;
+				margin-top: 1.75rem;
+				line-height: 1.35;
+				color: var(--ink);
+				font-family: var(--font-serif);
+			}
+
+			.year-ticket img {
+				box-shadow: var(--shadow-label);
+				transform: rotate(-5deg);
+			}
+
+			.year-ticket b {
+				display: block;
+				font: 750 1.25rem var(--font-sans);
+				text-decoration: underline;
+				text-underline-offset: 0.15em;
 			}
 
 			/* An admission ticket: a paper stub with a perforation, torn a little on hover. */

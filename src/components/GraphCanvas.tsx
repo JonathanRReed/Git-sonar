@@ -32,9 +32,10 @@ export function GraphCanvas() {
     const [viewState, setViewState] = useState({ offsetX: 0, offsetY: -50, scale: 1 });
     const [hoverNodeId, setHoverNodeId] = useState<string | null>(null);
     const [showHint, setShowHint] = useState(true);
-    const [animTime, setAnimTime] = useState(0);
+    const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
     const initializedRef = useRef(false);
     const skipNextSelectionCenterRef = useRef(false);
+    const bgCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
 
     const lodLevel = useMemo(() => {
         if (viewState.scale < 0.3) return 'low';
@@ -52,7 +53,20 @@ export function GraphCanvas() {
     const hoverRafRef = useRef<number | null>(null);
     const lastHoverIdRef = useRef<string | null>(null);
 
-    const { nodes, edges, selectedId, selectCommit, graph, toggleDetails, viewMode, reducedMotion, layoutMode, backgroundStyle, theme, showDatelines, showHeatmap } = useGraphStore();
+    const nodes = useGraphStore((s) => s.nodes);
+    const edges = useGraphStore((s) => s.edges);
+    const selectedId = useGraphStore((s) => s.selectedId);
+    const selectCommit = useGraphStore((s) => s.selectCommit);
+    const graph = useGraphStore((s) => s.graph);
+    const toggleDetails = useGraphStore((s) => s.toggleDetails);
+    const viewMode = useGraphStore((s) => s.viewMode);
+    const reducedMotion = useGraphStore((s) => s.reducedMotion);
+    const layoutMode = useGraphStore((s) => s.layoutMode);
+    const backgroundStyle = useGraphStore((s) => s.backgroundStyle);
+    const theme = useGraphStore((s) => s.theme);
+    const showDatelines = useGraphStore((s) => s.showDatelines);
+    const showHeatmap = useGraphStore((s) => s.showHeatmap);
+    const registerZoomCallbacks = useGraphStore((s) => s.registerZoomCallbacks);
     const colors = theme.colors;
     const laneColors = useMemo(() => ([
         colors.foam,
@@ -65,13 +79,16 @@ export function GraphCanvas() {
     const laneAccents = useMemo(() => laneColors.map(color => ({
         main: color,
         light: lightenColorUtil(color, 25),
+        halo: hexToRgba(color, 0.16),
+        highlight: hexToRgba(lightenColorUtil(color, 60), 0.5),
     })), [laneColors]);
     const isPosterMode = viewMode === 'poster';
+    const isInspectMode = viewMode === 'inspect';
 
     const heatmapIntensities = useMemo(() => {
-        if (!showHeatmap || nodes.length === 0) return new Map<string, number>();
+        if (!isInspectMode || !showHeatmap || nodes.length === 0) return new Map<string, number>();
         return calculateHeatmapIntensities(nodes);
-    }, [showHeatmap, nodes]);
+    }, [isInspectMode, showHeatmap, nodes]);
 
     const layout = useMemo(() => ({
         laneWidth: isPosterMode ? POSTER_LANE_WIDTH : BASE_LANE_WIDTH,
@@ -102,37 +119,49 @@ export function GraphCanvas() {
         hitTestWorld, 
         getNodeWorldPos: getNodeWorldPosFromIndex,
         positionsMap 
-    } = useSpatialIndex(nodes, spatialConfig);
+    } = useSpatialIndex(nodes, spatialConfig, isInspectMode);
 
-    // Hide hint after 4 seconds
+    // Hide hint after 3.5 seconds
     useEffect(() => {
-        if (nodes.length === 0 || reducedMotion || isPosterMode || !showHint) return;
+        if (!isInspectMode || nodes.length === 0 || reducedMotion || !showHint) return;
         const timeout = setTimeout(() => setShowHint(false), 3500);
         return () => clearTimeout(timeout);
-    }, [nodes.length, showHint, reducedMotion, isPosterMode]);
+    }, [isInspectMode, nodes.length, showHint, reducedMotion]);
 
-    useEffect(() => {
-        if (!selectedId || reducedMotion || isPosterMode) return;
+    const nodeById = useMemo(() => {
+        if (!isInspectMode || nodes.length === 0) return new Map<string, PositionedNode>();
+        const map = new Map<string, PositionedNode>();
+        for (const node of nodes) map.set(node.id, node);
+        return map;
+    }, [isInspectMode, nodes]);
 
-        let running = true;
-        let startTime: number | null = null;
-
-        const animate = (timestamp: number) => {
-            if (!running) return;
-            if (startTime === null) startTime = timestamp;
-            
-            // Update animation time (cycles every 2 seconds)
-            const elapsed = (timestamp - startTime) / 1000;
-            setAnimTime(elapsed);
-            
-            requestAnimationFrame(animate);
-        };
-
-        requestAnimationFrame(animate);
-        return () => { running = false; };
-    }, [selectedId, reducedMotion, isPosterMode]);
-
-    const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
+    const graphBounds = useMemo(() => {
+        let maxLane = 0;
+        let minX = Number.POSITIVE_INFINITY;
+        let maxX = Number.NEGATIVE_INFINITY;
+        let minY = Number.POSITIVE_INFINITY;
+        let maxY = Number.NEGATIVE_INFINITY;
+        let oldestDate = Number.POSITIVE_INFINITY;
+        let newestDate = Number.NEGATIVE_INFINITY;
+        let validDates = 0;
+        if (isInspectMode) {
+            for (const node of nodes) {
+                if (node.lane > maxLane) maxLane = node.lane;
+                const pos = positionsMap.get(node.id) ?? getNodeWorldPosFromIndex(node);
+                if (pos.x < minX) minX = pos.x;
+                if (pos.x > maxX) maxX = pos.x;
+                if (pos.y < minY) minY = pos.y;
+                if (pos.y > maxY) maxY = pos.y;
+                const t = node.commit.authoredAt;
+                if (Number.isFinite(t)) {
+                    validDates++;
+                    if (t < oldestDate) oldestDate = t;
+                    if (t > newestDate) newestDate = t;
+                }
+            }
+        }
+        return { maxLane, minX, maxX, minY, maxY, oldestDate, newestDate, validDates };
+    }, [isInspectMode, nodes, positionsMap, getNodeWorldPosFromIndex]);
 
     const getNodeWorldPos = getNodeWorldPosFromIndex;
 
@@ -178,35 +207,15 @@ export function GraphCanvas() {
     }, [graph]);
 
     useEffect(() => {
-        if (nodes.length === 0) return;
+        if (!isInspectMode || nodes.length === 0) return;
         if (initializedRef.current) return;
 
-        const container = containerRef.current;
-        if (!container) return;
+        const canvasWidth = canvasSize.width;
+        const canvasHeight = canvasSize.height;
+        if (canvasWidth === 0 || canvasHeight === 0) return;
 
-        const rect = container.getBoundingClientRect();
-        const canvasWidth = rect.width;
-        const canvasHeight = rect.height;
-
-        if (canvasWidth === 0 || canvasHeight === 0) {
-            const retryId = setTimeout(() => {
-                initializedRef.current = false;
-            }, 50);
-            return () => clearTimeout(retryId);
-        }
-
-        let minX = Number.POSITIVE_INFINITY;
-        let maxX = Number.NEGATIVE_INFINITY;
-        let minY = Number.POSITIVE_INFINITY;
-        let maxY = Number.NEGATIVE_INFINITY;
-
-        for (const node of nodes) {
-            const pos = positionsMap.get(node.id) ?? getNodeWorldPos(node);
-            minX = Math.min(minX, pos.x);
-            maxX = Math.max(maxX, pos.x);
-            minY = Math.min(minY, pos.y);
-            maxY = Math.max(maxY, pos.y);
-        }
+        const { minX, maxX, minY, maxY } = graphBounds;
+        if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return;
 
         const graphCenterX = (minX + maxX) / 2;
         const graphCenterY = (minY + maxY) / 2;
@@ -216,67 +225,75 @@ export function GraphCanvas() {
         const scaleX = canvasWidth / graphWidth;
         const scaleY = canvasHeight / graphHeight;
         const nextScale = Math.max(0.25, Math.min(scaleX, scaleY, 1) * 0.9);
-
-        setViewState({
-            offsetX: graphCenterX - canvasWidth / (2 * nextScale),
-            offsetY: graphCenterY - canvasHeight / (2 * nextScale),
-            scale: nextScale,
-        });
+        initializedRef.current = true;
         skipNextSelectionCenterRef.current = true;
 
-        if (nodes.length > 0 && !selectedId) {
-            const newestNode = [...nodes].reverse()[0];
-            if (newestNode) {
-                selectCommit(newestNode.id);
-            }
-        }
-
-        initializedRef.current = true;
-        setShowHint(true);
-    }, [nodes, selectedId, selectCommit, getNodeWorldPos, positionsMap, layout]);
+        const newestId = nodes.length > 0 && !selectedId ? nodes[nodes.length - 1]?.id ?? null : null;
+        const rafId = requestAnimationFrame(() => {
+            setViewState({
+                offsetX: graphCenterX - canvasWidth / (2 * nextScale),
+                offsetY: graphCenterY - canvasHeight / (2 * nextScale),
+                scale: nextScale,
+            });
+            if (newestId) selectCommit(newestId);
+            setShowHint(true);
+        });
+        return () => cancelAnimationFrame(rafId);
+    }, [isInspectMode, nodes, selectedId, selectCommit, graphBounds, layout, canvasSize]);
 
     useEffect(() => {
-        if (!selectedId || nodes.length === 0 || !initializedRef.current) return;
+        if (!isInspectMode || !selectedId || nodes.length === 0 || !initializedRef.current) return;
         if (skipNextSelectionCenterRef.current) {
             skipNextSelectionCenterRef.current = false;
             return;
         }
 
-        const node = nodes.find(n => n.id === selectedId);
+        const node = nodeById.get(selectedId);
         if (!node) return;
 
-        const container = containerRef.current;
-        if (!container) return;
-
-        const rect = container.getBoundingClientRect();
-        const canvasWidth = rect.width;
-        const canvasHeight = rect.height;
+        const canvasWidth = canvasSize.width;
+        const canvasHeight = canvasSize.height;
+        if (canvasWidth === 0 || canvasHeight === 0) return;
 
         const pos = positionsMap.get(node.id) ?? getNodeWorldPos(node);
         const targetX = pos.x - canvasWidth / (2 * viewState.scale);
         const targetY = pos.y - canvasHeight / (2 * viewState.scale);
 
-        if (reducedMotion) {
-            setViewState(prev => ({
-                ...prev,
-                offsetX: targetX,
-                offsetY: targetY,
-            }));
-            return;
-        }
+        let cancelled = false;
+        let rafId = 0;
 
+        if (reducedMotion) {
+            rafId = requestAnimationFrame(() => {
+                if (!cancelled) {
+                    setViewState(prev => ({
+                        ...prev,
+                        offsetX: targetX,
+                        offsetY: targetY,
+                    }));
+                }
+            });
+            return () => {
+                cancelled = true;
+                cancelAnimationFrame(rafId);
+            };
+        }
         let frameCount = 0;
         const maxFrames = 30;
 
         const animate = () => {
+            if (cancelled) return;
             frameCount++;
             if (frameCount > maxFrames) return;
 
+            let settled = false;
             setViewState(prev => {
                 const dx = targetX - prev.offsetX;
                 const dy = targetY - prev.offsetY;
 
-                if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return prev;
+                if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+                    settled = true;
+                    return prev;
+                }
 
                 return {
                     ...prev,
@@ -285,20 +302,28 @@ export function GraphCanvas() {
                 };
             });
 
-            requestAnimationFrame(animate);
+            if (!settled) {
+                rafId = requestAnimationFrame(animate);
+            }
         };
 
-        requestAnimationFrame(animate);
-    }, [selectedId, nodes, getNodeWorldPos, positionsMap, viewState.scale, reducedMotion]);
+        rafId = requestAnimationFrame(animate);
+        return () => {
+            cancelled = true;
+            cancelAnimationFrame(rafId);
+        };
+    }, [isInspectMode, selectedId, nodes.length, nodeById, getNodeWorldPos, positionsMap, viewState.scale, reducedMotion, canvasSize]);
 
     useEffect(() => {
+        if (!isInspectMode) return;
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d', { alpha: true });
-        if (!canvas || !ctx) return;
+        if (!canvas || !ctx || canvasSize.width === 0 || canvasSize.height === 0) return;
 
         const dpr = window.devicePixelRatio || 1;
         const canvasWidth = canvas.width / dpr;
         const canvasHeight = canvas.height / dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
         const drawBackground = () => {
             if (backgroundStyle.type === 'transparent') {
@@ -306,69 +331,80 @@ export function GraphCanvas() {
                 return;
             }
 
-            if (backgroundStyle.type === 'gradient') {
-                const start = backgroundStyle.gradientStart ?? colors.base;
-                const end = backgroundStyle.gradientEnd ?? colors.overlay;
-                const angle = (backgroundStyle.gradientAngle ?? 135) * (Math.PI / 180);
-                const cx = canvasWidth / 2;
-                const cy = canvasHeight / 2;
-                const half = Math.max(canvasWidth, canvasHeight) / 2;
-                const x0 = cx + Math.cos(angle + Math.PI) * half;
-                const y0 = cy + Math.sin(angle + Math.PI) * half;
-                const x1 = cx + Math.cos(angle) * half;
-                const y1 = cy + Math.sin(angle) * half;
-                const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
-                gradient.addColorStop(0, start);
-                gradient.addColorStop(1, end);
-                ctx.fillStyle = gradient;
-            } else {
-                ctx.fillStyle = backgroundStyle.color ?? colors.base;
+            const bgKey = `${canvas.width}x${canvas.height}:${dpr}:${theme.id}:${backgroundStyle.type}:${backgroundStyle.color ?? ''}:${backgroundStyle.gradientStart ?? ''}:${backgroundStyle.gradientEnd ?? ''}:${backgroundStyle.gradientAngle ?? ''}`;
+            let cached = bgCacheRef.current;
+            if (!cached || cached.key !== bgKey) {
+                const off = document.createElement('canvas');
+                off.width = canvas.width;
+                off.height = canvas.height;
+                const bctx = off.getContext('2d');
+                if (bctx) {
+                    bctx.scale(dpr, dpr);
+                    if (backgroundStyle.type === 'gradient') {
+                        const start = backgroundStyle.gradientStart ?? colors.base;
+                        const end = backgroundStyle.gradientEnd ?? colors.overlay;
+                        const angle = (backgroundStyle.gradientAngle ?? 135) * (Math.PI / 180);
+                        const cx = canvasWidth / 2;
+                        const cy = canvasHeight / 2;
+                        const half = Math.max(canvasWidth, canvasHeight) / 2;
+                        const x0 = cx + Math.cos(angle + Math.PI) * half;
+                        const y0 = cy + Math.sin(angle + Math.PI) * half;
+                        const x1 = cx + Math.cos(angle) * half;
+                        const y1 = cy + Math.sin(angle) * half;
+                        const gradient = bctx.createLinearGradient(x0, y0, x1, y1);
+                        gradient.addColorStop(0, start);
+                        gradient.addColorStop(1, end);
+                        bctx.fillStyle = gradient;
+                    } else {
+                        bctx.fillStyle = backgroundStyle.color ?? colors.base;
+                    }
+                    bctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+                    const ambientA = bctx.createRadialGradient(
+                        canvasWidth * 0.18,
+                        canvasHeight * 0.16,
+                        0,
+                        canvasWidth * 0.18,
+                        canvasHeight * 0.16,
+                        Math.max(canvasWidth, canvasHeight) * 0.72
+                    );
+                    ambientA.addColorStop(0, hexToRgba(colors.foam, 0.15));
+                    ambientA.addColorStop(0.58, hexToRgba(colors.foam, 0.05));
+                    ambientA.addColorStop(1, hexToRgba(colors.foam, 0));
+                    bctx.fillStyle = ambientA;
+                    bctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+                    const ambientB = bctx.createRadialGradient(
+                        canvasWidth * 0.88,
+                        canvasHeight * 0.18,
+                        0,
+                        canvasWidth * 0.88,
+                        canvasHeight * 0.18,
+                        Math.max(canvasWidth, canvasHeight) * 0.58
+                    );
+                    ambientB.addColorStop(0, hexToRgba(colors.gold, 0.13));
+                    ambientB.addColorStop(0.68, hexToRgba(colors.gold, 0.04));
+                    ambientB.addColorStop(1, hexToRgba(colors.gold, 0));
+                    bctx.fillStyle = ambientB;
+                    bctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+                    bctx.strokeStyle = hexToRgba(colors.text, 0.035);
+                    bctx.lineWidth = 1;
+                    bctx.beginPath();
+                    for (let x = 0; x <= canvasWidth; x += 28) {
+                        bctx.moveTo(x, 0);
+                        bctx.lineTo(x, canvasHeight);
+                    }
+                    for (let y = 0; y <= canvasHeight; y += 28) {
+                        bctx.moveTo(0, y);
+                        bctx.lineTo(canvasWidth, y);
+                    }
+                    bctx.stroke();
+                }
+                cached = { key: bgKey, canvas: off };
+                bgCacheRef.current = cached;
             }
-
-            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-
-            const ambientA = ctx.createRadialGradient(
-                canvasWidth * 0.18,
-                canvasHeight * 0.16,
-                0,
-                canvasWidth * 0.18,
-                canvasHeight * 0.16,
-                Math.max(canvasWidth, canvasHeight) * 0.72
-            );
-            ambientA.addColorStop(0, hexToRgba(colors.foam, 0.15));
-            ambientA.addColorStop(0.58, hexToRgba(colors.foam, 0.05));
-            ambientA.addColorStop(1, hexToRgba(colors.foam, 0));
-            ctx.fillStyle = ambientA;
-            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-
-            const ambientB = ctx.createRadialGradient(
-                canvasWidth * 0.88,
-                canvasHeight * 0.18,
-                0,
-                canvasWidth * 0.88,
-                canvasHeight * 0.18,
-                Math.max(canvasWidth, canvasHeight) * 0.58
-            );
-            ambientB.addColorStop(0, hexToRgba(colors.gold, 0.13));
-            ambientB.addColorStop(0.68, hexToRgba(colors.gold, 0.04));
-            ambientB.addColorStop(1, hexToRgba(colors.gold, 0));
-            ctx.fillStyle = ambientB;
-            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-
-            ctx.strokeStyle = hexToRgba(colors.text, 0.035);
-            ctx.lineWidth = 1;
-            for (let x = 0; x <= canvasWidth; x += 28) {
-                ctx.beginPath();
-                ctx.moveTo(x, 0);
-                ctx.lineTo(x, canvasHeight);
-                ctx.stroke();
-            }
-            for (let y = 0; y <= canvasHeight; y += 28) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(canvasWidth, y);
-                ctx.stroke();
-            }
+            ctx.drawImage(cached.canvas, 0, 0, canvasWidth, canvasHeight);
 
             if (backgroundStyle.type === 'grid') {
                 const rowSpacing = layout.rowHeight * viewState.scale;
@@ -381,18 +417,16 @@ export function GraphCanvas() {
                 ctx.strokeStyle = hexToRgba(colors.highlightLow, 0.45);
                 ctx.lineWidth = 1;
                 ctx.setLineDash([2, 10]);
+                ctx.beginPath();
                 for (let x = startX; x <= canvasWidth; x += colSpacing) {
-                    ctx.beginPath();
                     ctx.moveTo(x, 0);
                     ctx.lineTo(x, canvasHeight);
-                    ctx.stroke();
                 }
                 for (let y = startY; y <= canvasHeight; y += rowSpacing) {
-                    ctx.beginPath();
                     ctx.moveTo(0, y);
                     ctx.lineTo(canvasWidth, y);
-                    ctx.stroke();
                 }
+                ctx.stroke();
                 ctx.setLineDash([]);
             }
         };
@@ -409,85 +443,65 @@ export function GraphCanvas() {
         }
 
         const { scale } = viewState;
-
-        if (isPosterMode) {
-            const border = 24 * scale;
-            ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.4);
-            ctx.lineWidth = 1;
-            ctx.strokeRect(border, border, canvasWidth - border * 2, canvasHeight - border * 2);
-        }
-
-        const maxLane = Math.max(...nodes.map(n => n.lane), 0);
+        const { maxLane, minX, maxX, minY, maxY, oldestDate, newestDate, validDates } = graphBounds;
 
         if (!isPosterMode && backgroundStyle.type !== 'grid' && layoutMode !== 'radial') {
+            ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.35);
+            ctx.lineWidth = 1;
+            ctx.setLineDash([6, 12]);
+            ctx.beginPath();
             for (let lane = 0; lane <= maxLane; lane++) {
-                ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.35);
-                ctx.lineWidth = 1;
-                ctx.setLineDash([6, 12]);
-                ctx.beginPath();
                 if (layoutMode === 'horizontal') {
                     const { y } = worldToScreen(0, layout.paddingLeft + lane * layout.laneWidth);
+                    if (y < -2 || y > canvasHeight + 2) continue;
                     ctx.moveTo(0, y);
                     ctx.lineTo(canvasWidth, y);
                 } else {
                     const { x } = worldToScreen(layout.paddingLeft + lane * layout.laneWidth, 0);
+                    if (x < -2 || x > canvasWidth + 2) continue;
                     ctx.moveTo(x, 0);
                     ctx.lineTo(x, canvasHeight);
                 }
-                ctx.stroke();
             }
+            ctx.stroke();
             ctx.setLineDash([]);
         }
 
-        if (showDatelines && layoutMode !== 'radial') {
-            const authoredTimes = nodes
-                .map((node) => node.commit.authoredAt)
-                .filter((time) => Number.isFinite(time));
+        if (showDatelines && layoutMode !== 'radial' && validDates > 1) {
+            const timeSpan = newestDate - oldestDate;
+            const month = 1000 * 60 * 60 * 24 * 30;
+            const numTicks = timeSpan <= 0
+                ? 0
+                : Math.min(6, Math.max(3, Math.floor(timeSpan / month)));
 
-            if (authoredTimes.length > 1) {
-                const newestDate = Math.max(...authoredTimes);
-                const oldestDate = Math.min(...authoredTimes);
-                const timeSpan = newestDate - oldestDate;
-                const month = 1000 * 60 * 60 * 24 * 30;
-                const numTicks = timeSpan <= 0
-                    ? 0
-                    : Math.min(6, Math.max(3, Math.floor(timeSpan / month)));
+            ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.25);
+            ctx.fillStyle = colors.muted;
+            ctx.lineWidth = 1;
+            ctx.font = `${10 * scale}px Inter, system-ui, sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
 
-                const positions = nodes.map((node) => positionsMap.get(node.id) ?? getNodeWorldPos(node));
-                const minX = Math.min(...positions.map((pos) => pos.x));
-                const maxX = Math.max(...positions.map((pos) => pos.x));
-                const minY = Math.min(...positions.map((pos) => pos.y));
-                const maxY = Math.max(...positions.map((pos) => pos.y));
+            for (let i = 0; i <= numTicks; i++) {
+                const ratio = numTicks === 0 ? 0 : i / numTicks;
+                const date = oldestDate + timeSpan * ratio;
+                const label = formatTimelineDate(date, timeSpan);
 
-                ctx.strokeStyle = hexToRgba(colors.highlightMed, 0.25);
-                ctx.fillStyle = colors.muted;
-                ctx.lineWidth = 1;
-                ctx.font = `${10 * scale}px Inter, system-ui, sans-serif`;
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'top';
-
-                for (let i = 0; i <= numTicks; i++) {
-                    const ratio = numTicks === 0 ? 0 : i / numTicks;
-                    const date = oldestDate + timeSpan * ratio;
-                    const label = formatTimelineDate(date, timeSpan);
-
-                    if (layoutMode === 'horizontal') {
-                        const worldX = minX + (maxX - minX) * ratio;
-                        const { x } = worldToScreen(worldX, 0);
-                        ctx.beginPath();
-                        ctx.moveTo(x, 0);
-                        ctx.lineTo(x, canvasHeight);
-                        ctx.stroke();
-                        ctx.fillText(label, x + 6 * scale, 6 * scale);
-                    } else {
-                        const worldY = minY + (maxY - minY) * ratio;
-                        const { y } = worldToScreen(0, worldY);
-                        ctx.beginPath();
-                        ctx.moveTo(0, y);
-                        ctx.lineTo(canvasWidth, y);
-                        ctx.stroke();
-                        ctx.fillText(label, 8 * scale, y + 6 * scale);
-                    }
+                if (layoutMode === 'horizontal') {
+                    const worldX = minX + (maxX - minX) * ratio;
+                    const { x } = worldToScreen(worldX, 0);
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, canvasHeight);
+                    ctx.stroke();
+                    ctx.fillText(label, x + 6 * scale, 6 * scale);
+                } else {
+                    const worldY = minY + (maxY - minY) * ratio;
+                    const { y } = worldToScreen(0, worldY);
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(canvasWidth, y);
+                    ctx.stroke();
+                    ctx.fillText(label, 8 * scale, y + 6 * scale);
                 }
             }
         }
@@ -610,6 +624,7 @@ export function GraphCanvas() {
 
         const showDetails = lodLevel !== 'low';
         const simplified = lodLevel === 'low';
+        const nodeBorderColor = hexToRgba(colors.base, 0.92);
 
         for (const node of visibleNodes) {
             const worldPos = positionsMap.get(node.id) ?? getNodeWorldPos(node);
@@ -620,34 +635,25 @@ export function GraphCanvas() {
             const isSelected = node.id === selectedId;
             const isHovered = node.id === hoverNodeId;
             
-            const laneColor = laneColors[node.lane % laneColors.length];
-            const heatmapIntensity = heatmapIntensities.get(node.id) ?? 0;
-            const color = showHeatmap ? getHeatmapColor(heatmapIntensity) : laneColor;
+            const laneAccent = laneAccents[node.lane % laneAccents.length];
+            const heatmapIntensity = showHeatmap ? (heatmapIntensities.get(node.id) ?? 0) : 0;
+            const color = showHeatmap ? getHeatmapColor(heatmapIntensity) : laneAccent.main;
 
             let radius = isMerge ? NODE_RADIUS_MERGE : NODE_RADIUS;
             if (isSelected) radius = NODE_RADIUS_SELECTED;
             radius *= scale;
 
             if (!simplified) {
-                const haloGradient = ctx.createRadialGradient(x, y, radius * 0.7, x, y, radius * 2.15);
-                haloGradient.addColorStop(0, hexToRgba(color, 0.16));
-                haloGradient.addColorStop(1, hexToRgba(color, 0));
-
                 ctx.beginPath();
-                ctx.arc(x, y, radius * 2.15, 0, Math.PI * 2);
-                ctx.fillStyle = haloGradient;
+                ctx.arc(x, y, radius * 1.9, 0, Math.PI * 2);
+                ctx.fillStyle = showHeatmap ? hexToRgba(color, 0.14) : laneAccent.halo;
                 ctx.fill();
             }
 
             if (!simplified && !isPosterMode && (isSelected || isHovered)) {
-                const pulse = isSelected && !reducedMotion
-                    ? 1 + Math.sin(animTime * 3) * 0.1
-                    : 1;
-                const baseGlowRadius = radius * (isSelected ? 2.2 : 1.8);
-                const glowRadius = baseGlowRadius * pulse;
-                
+                const glowRadius = radius * (isSelected ? 2.2 : 1.8);
                 const glowGradient = ctx.createRadialGradient(x, y, radius, x, y, glowRadius);
-                glowGradient.addColorStop(0, hexToRgba(color, isSelected ? 0.25 : 0.15));
+                glowGradient.addColorStop(0, hexToRgba(color, isSelected ? 0.28 : 0.16));
                 glowGradient.addColorStop(1, hexToRgba(color, 0));
                 
                 ctx.beginPath();
@@ -656,11 +662,10 @@ export function GraphCanvas() {
                 ctx.fill();
 
                 if (isSelected) {
-                    const ringOpacity = 0.2 + Math.sin(animTime * 3 + Math.PI / 2) * 0.1;
                     ctx.beginPath();
-                    ctx.arc(x, y, radius * 1.6 * pulse, 0, Math.PI * 2);
-                    ctx.strokeStyle = hexToRgba(color, ringOpacity);
-                    ctx.lineWidth = (2 + Math.sin(animTime * 3) * 0.5) * scale;
+                    ctx.arc(x, y, radius * 1.6, 0, Math.PI * 2);
+                    ctx.strokeStyle = hexToRgba(color, 0.35);
+                    ctx.lineWidth = 2.2 * scale;
                     ctx.stroke();
                 }
             }
@@ -690,7 +695,7 @@ export function GraphCanvas() {
             ctx.fill();
 
             if (!simplified) {
-                ctx.strokeStyle = hexToRgba(colors.base, 0.92);
+                ctx.strokeStyle = nodeBorderColor;
                 ctx.lineWidth = 2.4 * scale;
                 ctx.stroke();
             }
@@ -704,7 +709,7 @@ export function GraphCanvas() {
             if (showDetails && !isPosterMode) {
                 ctx.beginPath();
                 ctx.arc(x - radius * 0.25, y - radius * 0.25, radius * 0.25, 0, Math.PI * 2);
-                ctx.fillStyle = hexToRgba(lightenColorUtil(color, 60), 0.5);
+                ctx.fillStyle = showHeatmap ? hexToRgba(lightenColorUtil(color, 60), 0.5) : laneAccent.highlight;
                 ctx.fill();
             }
         }
@@ -815,7 +820,7 @@ export function GraphCanvas() {
             }
         }
 
-    }, [nodes, nodeById, edges, selectedId, hoverNodeId, viewState, graph, getNodeWorldPos, positionsMap, worldToScreen, lodLevel, showHint, isPosterMode, layout, layoutMode, backgroundStyle, colors, laneColors, laneAccents, queryViewport, getLabelPos, showDatelines, showHeatmap, heatmapIntensities, animTime, reducedMotion]);
+    }, [isInspectMode, canvasSize, nodes.length, nodeById, edges, selectedId, hoverNodeId, viewState, graph, graphBounds, getNodeWorldPos, positionsMap, worldToScreen, lodLevel, isPosterMode, layout, layoutMode, backgroundStyle, theme.id, colors, laneColors, laneAccents, queryViewport, getLabelPos, showDatelines, showHeatmap, heatmapIntensities]);
 
     useEffect(() => {
         const container = containerRef.current;
@@ -825,16 +830,18 @@ export function GraphCanvas() {
         const resize = () => {
             const dpr = window.devicePixelRatio || 1;
             const rect = container.getBoundingClientRect();
-            canvas.width = rect.width * dpr;
-            canvas.height = rect.height * dpr;
-            canvas.style.width = `${rect.width}px`;
-            canvas.style.height = `${rect.height}px`;
-
-            const ctx = canvas.getContext('2d', { alpha: true });
-            if (ctx) {
-                ctx.setTransform(1, 0, 0, 1, 0, 0);
-                ctx.scale(dpr, dpr);
+            const w = Math.round(rect.width);
+            const h = Math.round(rect.height);
+            if (w === 0 || h === 0) return;
+            const targetW = Math.round(w * dpr);
+            const targetH = Math.round(h * dpr);
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+                canvas.style.width = `${w}px`;
+                canvas.style.height = `${h}px`;
             }
+            setCanvasSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
         };
 
         const resizeObserver = new ResizeObserver(resize);
@@ -842,7 +849,7 @@ export function GraphCanvas() {
         resize();
 
         return () => resizeObserver.disconnect();
-    }, []);
+    }, [isInspectMode]);
 
     useEffect(() => {
         return () => {
@@ -1091,18 +1098,8 @@ export function GraphCanvas() {
         // to a box with no size would leave the camera at NaN for good.
         if (canvasWidth === 0 || canvasHeight === 0) return;
 
-        let minX = Number.POSITIVE_INFINITY;
-        let maxX = Number.NEGATIVE_INFINITY;
-        let minY = Number.POSITIVE_INFINITY;
-        let maxY = Number.NEGATIVE_INFINITY;
-
-        for (const node of nodes) {
-            const pos = positionsMap.get(node.id) ?? getNodeWorldPos(node);
-            minX = Math.min(minX, pos.x);
-            maxX = Math.max(maxX, pos.x);
-            minY = Math.min(minY, pos.y);
-            maxY = Math.max(maxY, pos.y);
-        }
+        const { minX, maxX, minY, maxY } = graphBounds;
+        if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return;
 
         const padding = Math.max(layout.rowHeight, layout.laneWidth) * 1.5;
         const graphWidth = maxX - minX + padding * 2;
@@ -1119,19 +1116,13 @@ export function GraphCanvas() {
             offsetY: centerY - canvasHeight / (2 * newScale),
             scale: Math.max(0.25, newScale),
         });
-    }, [nodes, layout, getNodeWorldPos, positionsMap]);
-
-    useEffect(() => {
-        if (!isPosterMode || nodes.length === 0) return;
-        fitToView();
-    }, [isPosterMode, nodes.length, fitToView]);
+    }, [nodes.length, layout, graphBounds]);
 
     const resetView = useCallback(() => {
         fitToView();
     }, [fitToView]);
 
     // Register zoom callbacks with the store for keyboard shortcuts
-    const { registerZoomCallbacks } = useGraphStore();
     useEffect(() => {
         registerZoomCallbacks({ zoomIn, zoomOut, resetView });
     }, [registerZoomCallbacks, zoomIn, zoomOut, resetView]);

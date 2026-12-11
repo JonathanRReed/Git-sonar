@@ -251,7 +251,6 @@ export interface PermalinkSource {
  * restores the settings, and the recipient loads their own repo.
  */
 export function posterPermalink(cfg: PosterConfig, source?: PermalinkSource, base?: string): { url: string; reproducible: boolean } {
-    const encoded = encodePosterConfig(cfg);
     const origin = base ?? (typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : '/app');
     const params = new URLSearchParams();
     let reproducible = false;
@@ -266,6 +265,7 @@ export function posterPermalink(cfg: PosterConfig, source?: PermalinkSource, bas
         params.set('until', source.until);
         if (source.moment) params.set('moment', source.moment);
     }
+    const encoded = encodePosterConfig(reproducible ? cfg : { ...cfg, title: '', subtitle: '' });
     params.set('view', 'poster');
     return { url: `${origin}?${params.toString()}#p=${encoded}`, reproducible };
 }

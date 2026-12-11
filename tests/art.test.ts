@@ -155,6 +155,7 @@ describe('poster config permalink', () => {
         expect(local.url).not.toContain('github=');
         const hash = local.url.split('#p=')[1];
         expect(decodePosterConfig(hash)?.template).toBe('pulsar');
+        expect(decodePosterConfig(hash)?.title).toBe('');
     });
 
     it('coerces hostile/stale fields so a bad permalink can never crash the renderer', () => {

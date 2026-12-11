@@ -22,7 +22,7 @@ Open `http://localhost:4321`.
 
 ## Import history
 
-The studio opens with four ways to load a repo:
+Choose GitHub profile for one person across public repos. Choose Repository for a single project.
 
 - **Paste a link** to a GitHub, GitLab, or Bitbucket repository, or pick one of the suggested public repos. You can add an optional access token to load private repos and raise rate limits. On GitHub, a token also unlocks line addition and deletion counts (GitLab includes those automatically).
 - **Open a local folder** on your computer. Pick the project folder and Git Sonar reads only `.git`. No zipping needed, and it works offline.
@@ -30,6 +30,18 @@ The studio opens with four ways to load a repo:
 - **Use the sample repo**, Project Atlas.
 
 You can also set a cutoff date if you want a poster from launch day or an older release. While commits load, they fill the empty frame and the label counts them live.
+
+## Make Git Wrapped
+
+Enter a GitHub username or profile URL and choose a year. Git Sonar uses [GitHub commit search](https://docs.github.com/en/rest/search/search#search-commits) without a token. It searches indexed public default branches and counts each verified commit hash once. Private activity, unlinked commits and work on other branches can be missing.
+
+The first search returns up to 1,000 matches. Choose **Search older dates** to check smaller date ranges in up to 24 more requests. You can cancel and keep the results you already have. Rate limits, incomplete searches and days with more than 1,000 matches can leave gaps. The card marks partial results.
+
+For a project, open a GitHub, GitLab or Bitbucket repo, a local folder, or a zip. Choose Wrapped in the studio. The year picker lists years in the loaded history. The initial remote import stops at 1,000 commits. Use the cutoff date to load an earlier period. Wrapped counts all authors unless you choose a name. Different people can share a name, and one person can use several.
+
+Select a month to see its count. Days and streaks use UTC. The circle starts in January and runs clockwise. Each dot marks an active day. Its distance from the center grows with the logarithm of the commit count relative to the busiest day.
+
+Download a share card or an art print as a 2160 × 2700 PNG or an SVG. Both use aggregate counts and omit names, messages and repo paths. A partial label marks known gaps and imports with a cutoff. The Project Atlas example uses sample data.
 
 ## Explore the graph
 
@@ -76,7 +88,7 @@ Color themes include Git Sonar Night, Rosé Pine Dawn, Gallery Paper, Riso, Blue
 
 The Download menu lets you pick by use case: PNG for screens, PDF for a print shop, animated SVG with a Markdown snippet for a README, editable SVG, clipboard copy, or a shareable link. PDF exports support A4 through A1, 18×24, and 24×36 print sizes in sRGB with an optional print-safe palette. Fonts are embedded automatically. SVG uses base64 `@font-face` and PDF registers the font faces directly from TTF files fetched into `public/fonts/` during build.
 
-Copy link packs your settings into `#p=…`. Public repo and sample links reopen the exact same poster for anyone. Private or local repo links only restore the settings, so the other person still needs the repo data locally.
+Copy link packs your settings into `#p=…`. Public repo and sample links reopen the exact same poster for anyone. For local imports and repos loaded with a token, links omit the repo path, title and subtitle. The recipient needs to load their own copy.
 
 ## Develop
 

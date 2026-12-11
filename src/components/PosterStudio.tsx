@@ -148,14 +148,14 @@ function renderThumb(graph: RepoGraph, cfg: PosterConfig, repoName: string, widt
     try {
         const { scene } = renderPoster(graph, cfg, repoName);
         const canvas = document.createElement('canvas');
-        const scale = (width * 2) / scene.width;
-        canvas.width = Math.round(scene.width * scale);
-        canvas.height = Math.round(scene.height * scale);
+        const scale = Math.min(1.5, window.devicePixelRatio || 1) * (width / scene.width);
+        canvas.width = Math.max(1, Math.round(scene.width * scale));
+        canvas.height = Math.max(1, Math.round(scene.height * scale));
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
         ctx.scale(scale, scale);
         renderSceneToCanvas(ctx, scene);
-        return canvas.toDataURL('image/jpeg', 0.78);
+        return canvas.toDataURL('image/jpeg', 0.76);
     } catch {
         return null;
     }
@@ -215,6 +215,8 @@ export function PosterStudio() {
     const repoPath = useGraphStore((s) => s.currentRepoPath);
     const repoProvider = useGraphStore((s) => s.currentRepoProvider);
     const currentDemo = useGraphStore((s) => s.currentDemo);
+    const authenticated = useGraphStore((s) => Boolean(s.authToken));
+    const settingsOnly = !currentDemo && (!repoPath || authenticated);
     const sourceName = useGraphStore((s) => s.currentSourceName);
     const hasMoreCommits = useGraphStore((s) => s.hasMoreCommits);
     const moment = useGraphStore((s) => s.moment);
@@ -265,12 +267,20 @@ export function PosterStudio() {
     const enc = cfg.encoding;
     const hasLineCounts = Boolean(graph && graph.metrics.totalAdditions + graph.metrics.totalDeletions > 0);
 
-    // Load all template fonts once so the preview/export render correctly.
+    // Load fonts on demand for the active poster template when the studio is open,
+    // instead of fetching all 11 Google Font stylesheets on initial /app load.
     useEffect(() => {
-        loadFonts(TEMPLATE_LIST.flatMap((t) => t.fonts));
+        if (viewMode !== 'poster' || !graph) return;
+        loadFonts(activeTemplate.fonts);
+        let cancelled = false;
         const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
-        fonts?.ready.then(() => setFontsReady((n) => n + 1));
-    }, []);
+        fonts?.ready.then(() => {
+            if (!cancelled) setFontsReady((n) => n + 1);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [viewMode, graph, activeTemplate.id, activeTemplate.fonts]);
 
     // A new repo's poster starts titled with the repo's name, as a real value
     // in the Title field rather than a suggestion.
@@ -417,6 +427,9 @@ export function PosterStudio() {
     // Stop the sound when the repo changes or the studio goes away.
     useEffect(() => stopListening, [graph, viewMode, stopListening]);
 
+    const lastVariationKeyRef = useRef('');
+    const thumbsKeyRef = useRef('');
+
     const renderPreview = useCallback(() => {
         const canvas = canvasRef.current;
         const stage = stageRef.current;
@@ -443,23 +456,37 @@ export function PosterStudio() {
         const cssW = Math.max(1, Math.round(scene.width * scale));
         const cssH = Math.max(1, Math.round(scene.height * scale));
         const dpr = Math.min(2, window.devicePixelRatio || 1);
-        canvas.width = Math.round(cssW * dpr);
-        canvas.height = Math.round(cssH * dpr);
-        canvas.style.width = `${cssW}px`;
-        canvas.style.height = `${cssH}px`;
+        const backingW = Math.round(cssW * dpr);
+        const backingH = Math.round(cssH * dpr);
+        if (canvas.width !== backingW || canvas.height !== backingH) {
+            canvas.width = backingW;
+            canvas.height = backingH;
+            canvas.style.width = `${cssW}px`;
+            canvas.style.height = `${cssH}px`;
+        }
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.scale((cssW * dpr) / scene.width, (cssH * dpr) / scene.height);
         renderSceneToCanvas(ctx, scene);
-        setFit({ aspect, stageW: stage.clientWidth, stageH: stage.clientHeight });
+        const nextStageW = stage.clientWidth;
+        const nextStageH = stage.clientHeight;
+        setFit((prev) => (prev.aspect === aspect && prev.stageW === nextStageW && prev.stageH === nextStageH
+            ? prev
+            : { aspect, stageW: nextStageW, stageH: nextStageH }));
+
+        // Only capture a variation thumbnail when the artwork itself changed (not on resize/wall/frame).
+        const { template, seed } = poster;
+        const varKey = `${template}|${seed}|${poster.themeId}|${poster.paletteMood}|${poster.layout}|${poster.size}|${poster.orientation}|${poster.title}|${poster.subtitle}|${poster.printSafe}|${poster.showWatermark}|${poster.showSignature}|${fontsReady}|${JSON.stringify(poster.encoding)}`;
+        if (lastVariationKeyRef.current === varKey) return;
+        lastVariationKeyRef.current = varKey;
 
         const snap = document.createElement('canvas');
         snap.width = 120;
-        snap.height = Math.round((120 * cssH) / cssW);
+        snap.height = Math.max(1, Math.round((120 * cssH) / cssW));
         snap.getContext('2d')?.drawImage(canvas, 0, 0, snap.width, snap.height);
         const url = snap.toDataURL('image/jpeg', 0.72);
-        const { template, seed } = poster;
         setVariations((all) => {
             const list = all[template] ?? [];
             const existing = list.findIndex((v) => v.seed === seed);
@@ -468,20 +495,30 @@ export function PosterStudio() {
                 : list.map((v, i) => (i === existing ? { seed, url } : v));
             return { ...all, [template]: next };
         });
-    }, [graph, poster, repoName, onWall, frame, mat]);
+    }, [graph, poster, repoName, onWall, frame, mat, fontsReady]);
 
     useEffect(() => {
-        if (viewMode !== 'poster') return;
-        const id = window.setTimeout(renderPreview, 90);
+        if (viewMode !== 'poster' || !graph) return;
+        const id = window.setTimeout(renderPreview, 60);
         return () => window.clearTimeout(id);
-    }, [renderPreview, viewMode, fontsReady]);
+    }, [renderPreview, viewMode, graph]);
 
     useEffect(() => {
-        if (viewMode !== 'poster') return;
-        const onResize = () => renderPreview();
+        if (viewMode !== 'poster' || !graph) return;
+        let rafId = 0;
+        const onResize = () => {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(() => {
+                rafId = 0;
+                renderPreview();
+            });
+        };
         window.addEventListener('resize', onResize);
-        return () => window.removeEventListener('resize', onResize);
-    }, [renderPreview, viewMode]);
+        return () => {
+            window.removeEventListener('resize', onResize);
+            if (rafId) cancelAnimationFrame(rafId);
+        };
+    }, [renderPreview, viewMode, graph]);
 
     // The poster "develops" when a repo first arrives, and settles on each new
     // style or roll.
@@ -494,12 +531,12 @@ export function PosterStudio() {
     }, [graph, viewMode, reducedMotion]);
 
     useEffect(() => {
-        if (reducedMotion) return;
+        if (reducedMotion || viewMode !== 'poster') return;
         canvasRef.current?.animate?.(
             [{ opacity: 0.35, transform: 'translateY(6px) scale(0.985)' }, { opacity: 1, transform: 'none' }],
             { duration: 360, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
         );
-    }, [cfg.template, cfg.seed, onWall, reducedMotion]);
+    }, [cfg.template, cfg.seed, onWall, reducedMotion, viewMode]);
 
     // A new repo starts with a clean bench.
     const [benchGraph, setBenchGraph] = useState(graph);
@@ -511,30 +548,65 @@ export function PosterStudio() {
         setSold(false);
     }
 
+    useEffect(() => {
+        lastVariationKeyRef.current = '';
+        thumbsKeyRef.current = '';
+    }, [graph]);
+
     const thumbBase = useMemo(
-        () => makePosterConfig({ ...poster, size: 'native', orientation: 'portrait' }),
-        // Only the things a thumbnail should react to; sliders and rolls are ignored.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [poster.title, poster.subtitle, poster.themeId, poster.showWatermark, poster.showSignature]
+        () => makePosterConfig({
+            themeId: poster.themeId,
+            title: repoName,
+            subtitle: momentTagline,
+            showWatermark: poster.showWatermark,
+            showSignature: poster.showSignature,
+            size: 'native',
+            orientation: 'portrait',
+        }),
+        // Keep typing in title/tagline instant; thumbnails track theme, repo, and chrome toggles.
+        [poster.themeId, repoName, momentTagline, poster.showWatermark, poster.showSignature]
     );
 
     useEffect(() => {
         if (viewMode !== 'poster' || !graph) return;
+        const key = `${graph.defaultHead}|${graph.commits.size}|${thumbBase.themeId}|${thumbBase.title}|${thumbBase.subtitle}|${thumbBase.showWatermark}|${thumbBase.showSignature}`;
+        if (thumbsKeyRef.current === key) return;
         let cancelled = false;
         let index = 0;
+        let timerId = 0;
+        let idleId = 0;
+        const ric = (window as Window & {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+            cancelIdleCallback?: (id: number) => void;
+        }).requestIdleCallback;
+        const cic = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+
+        const schedule = (fn: () => void, delayMs: number) => {
+            if (ric) {
+                idleId = ric(fn, { timeout: Math.max(120, delayMs) });
+            } else {
+                timerId = window.setTimeout(fn, delayMs);
+            }
+        };
+
         const next = () => {
-            if (cancelled || index >= TEMPLATE_LIST.length) return;
+            if (cancelled) return;
+            if (index >= TEMPLATE_LIST.length) {
+                thumbsKeyRef.current = key;
+                return;
+            }
             const t = TEMPLATE_LIST[index++];
             const url = renderThumb(graph, withPreset(thumbBase, t), repoName);
             if (url && !cancelled) setThumbs((all) => ({ ...all, [t.id]: url }));
-            window.setTimeout(next, 30);
+            schedule(next, 45);
         };
-        const id = window.setTimeout(next, 250);
+        timerId = window.setTimeout(() => schedule(next, 60), 220);
         return () => {
             cancelled = true;
-            window.clearTimeout(id);
+            if (timerId) window.clearTimeout(timerId);
+            if (idleId && cic) cic(idleId);
         };
-    }, [graph, thumbBase, repoName, viewMode, fontsReady]);
+    }, [graph, thumbBase, repoName, viewMode]);
 
     const onStageMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
         if (onWall || reducedMotion || e.pointerType !== 'mouse') return;
@@ -632,7 +704,7 @@ export function PosterStudio() {
                     const r = await sharePoster(graph, poster, repoName);
                     flash(r === 'shared' ? 'Shared.' : 'Sharing unavailable, so the PNG was downloaded.');
                 } else if (kind === 'link') {
-                    const { url, reproducible } = posterPermalink(poster, { provider: repoProvider, repoPath, demo: currentDemo, until: moment?.date, moment: moment?.label });
+                    const { url, reproducible } = posterPermalink(poster, settingsOnly ? {} : { provider: repoProvider, repoPath, demo: currentDemo, until: moment?.date, moment: moment?.label });
                     window.history.replaceState(null, '', url);
                     try {
                         await navigator.clipboard?.writeText(url);
@@ -652,7 +724,7 @@ export function PosterStudio() {
                 setBusy(false);
             }
         },
-        [graph, poster, repoName, repoProvider, repoPath, currentDemo, moment, flash]
+        [graph, poster, repoName, repoProvider, repoPath, currentDemo, moment, settingsOnly, flash]
     );
 
     const showCtl = (k: ControlKey): boolean =>
@@ -660,7 +732,7 @@ export function PosterStudio() {
     const sliders = SLIDERS.filter((s) => showCtl(s.key));
     const showMarks = showCtl('hue') || showCtl('size');
     const tray = variations[cfg.template] ?? [];
-    const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+    const canShare = !settingsOnly && typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
     const facts = useMemo(() => {
         if (!graph) return null;
@@ -896,7 +968,7 @@ export function PosterStudio() {
                         </button>
                         <button type="button" data-export="link" tabIndex={popOpen ? 0 : -1} onClick={() => onExport('link')}>
                             <b>A link</b><i>URL</i>
-                            <span>Reopens this exact poster. Nothing is stored on a server.</span>
+                            <span>{settingsOnly ? 'Copies the style without the repo or text.' : 'Reopens this poster.'}</span>
                         </button>
                         {canShare && (
                             <button type="button" data-export="share" tabIndex={popOpen ? 0 : -1} onClick={() => onExport('share')}>

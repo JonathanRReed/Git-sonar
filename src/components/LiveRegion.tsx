@@ -6,7 +6,8 @@ import { useGraphStore } from '@lib/store/graph-store';
  * Announces commit selection changes.
  */
 export function LiveRegion() {
-    const { selectedId, graph } = useGraphStore();
+    const selectedId = useGraphStore((s) => s.selectedId);
+    const graph = useGraphStore((s) => s.graph);
     const prevIdRef = useRef<string | null>(null);
     const regionRef = useRef<HTMLDivElement>(null);
 

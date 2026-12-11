@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useGraphStore } from '@lib/store/graph-store';
 import { getRelativeTime } from '@lib/utils/formatting';
 import type { FilterState } from './CommitSidebar';
@@ -6,56 +6,65 @@ import type { FilterState } from './CommitSidebar';
 const ITEM_HEIGHT = 64; // Height of each commit item in pixels
 const OVERSCAN = 5; // Number of items to render outside viewport
 
+/** Fuzzy match scoring (lower is better). */
+function fuzzyScore(queryLower: string, text: string): number | null {
+    const t = text.toLowerCase();
+    if (t.includes(queryLower)) return 0;
+
+    let qi = 0;
+    let score = 0;
+    let lastMatch = -1;
+
+    for (let ti = 0; ti < t.length && qi < queryLower.length; ti++) {
+        if (t[ti] === queryLower[qi]) {
+            if (lastMatch >= 0) {
+                score += ti - lastMatch - 1;
+            } else {
+                score += ti;
+            }
+            lastMatch = ti;
+            qi++;
+        }
+    }
+
+    return qi === queryLower.length ? score : null;
+}
+
 export interface CommitListProps {
     searchQuery?: string;
     filters?: FilterState;
 }
 
 export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps) {
-    const { nodes, selectedId, selectCommit, graph } = useGraphStore();
+    const nodes = useGraphStore((s) => s.nodes);
+    const selectedId = useGraphStore((s) => s.selectedId);
+    const selectCommit = useGraphStore((s) => s.selectCommit);
+    const graph = useGraphStore((s) => s.graph);
+    const isVisible = useGraphStore((s) => s.viewMode === 'inspect' || s.viewMode === 'calendar');
+    const deferredQuery = useDeferredValue(searchQuery);
     const containerRef = useRef<HTMLDivElement>(null);
     const [scrollTop, setScrollTop] = useState(0);
     const [containerHeight, setContainerHeight] = useState(0);
 
-    const reversedNodes = useMemo(() => [...nodes].reverse(), [nodes]);
-
-    // Fuzzy match scoring (lower is better)
-    const fuzzyScore = useCallback((query: string, text: string): number | null => {
-        const q = query.toLowerCase();
-        const t = text.toLowerCase();
-
-        if (t.includes(q)) return 0;
-
-        let qi = 0;
-        let score = 0;
-        let lastMatch = -1;
-
-        for (let ti = 0; ti < t.length && qi < q.length; ti++) {
-            if (t[ti] === q[qi]) {
-                if (lastMatch >= 0) {
-                    score += ti - lastMatch - 1;
-                } else {
-                    score += ti;
-                }
-                lastMatch = ti;
-                qi++;
-            }
-        }
-
-        return qi === q.length ? score : null;
-    }, []);
+    const reversedNodes = useMemo(
+        () => (isVisible && nodes.length > 0 ? [...nodes].reverse() : []),
+        [isVisible, nodes]
+    );
 
     const filteredNodes = useMemo(() => {
+        if (!isVisible) return [];
         let result = reversedNodes;
         
         if (filters?.authorFilter) {
+            const targetAuthor = filters.authorFilter.toLowerCase();
             result = result.filter(node => 
-                node.commit.authorName.toLowerCase() === filters.authorFilter!.toLowerCase()
+                node.commit.authorName.toLowerCase() === targetAuthor
             );
         }
         
         if (filters?.dateRange.start) {
-            result = result.filter(node => node.commit.authoredAt >= filters.dateRange.start!);
+            const start = filters.dateRange.start;
+            result = result.filter(node => node.commit.authoredAt >= start);
         }
         if (filters?.dateRange.end) {
             // Add one day to include the end date
@@ -66,14 +75,13 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
         if (filters?.branchFilter && graph) {
             const branchHead = graph.heads.get(filters.branchFilter);
             if (branchHead) {
-                // For simplicity, filter commits that have the branch in their hints
-                // In a full implementation, we'd traverse the ancestor graph
                 const branchCommitIds = new Set<string>();
                 const visited = new Set<string>();
                 const queue = [branchHead];
+                let qHead = 0;
                 
-                while (queue.length > 0 && branchCommitIds.size < 10000) {
-                    const sha = queue.shift()!;
+                while (qHead < queue.length && branchCommitIds.size < 10000) {
+                    const sha = queue[qHead++];
                     if (visited.has(sha)) continue;
                     visited.add(sha);
                     branchCommitIds.add(sha);
@@ -92,25 +100,24 @@ export function VirtualCommitList({ searchQuery = '', filters }: CommitListProps
             }
         }
         
-        const query = searchQuery.trim();
+        const query = deferredQuery.trim().toLowerCase();
         if (!query) return result;
 
-        const scored = result
-            .map((node) => {
-                const scores = [
-                    fuzzyScore(query, node.commit.messageSubject),
-                    fuzzyScore(query, node.commit.authorName),
-                    fuzzyScore(query, node.id),
-                ].filter((score): score is number => score !== null);
-
-                if (scores.length === 0) return null;
-                return { node, score: Math.min(...scores) };
-            })
-            .filter((item): item is { node: typeof result[number]; score: number } => item !== null)
-            .sort((a, b) => a.score - b.score);
+        const scored: Array<{ node: typeof result[number]; score: number }> = [];
+        for (const node of result) {
+            const s1 = fuzzyScore(query, node.commit.messageSubject);
+            const s2 = fuzzyScore(query, node.commit.authorName);
+            const s3 = fuzzyScore(query, node.id);
+            let best = Infinity;
+            if (s1 !== null && s1 < best) best = s1;
+            if (s2 !== null && s2 < best) best = s2;
+            if (s3 !== null && s3 < best) best = s3;
+            if (best < Infinity) scored.push({ node, score: best });
+        }
+        scored.sort((a, b) => a.score - b.score);
 
         return scored.map((item) => item.node);
-    }, [reversedNodes, searchQuery, fuzzyScore, filters, graph]);
+    }, [isVisible, reversedNodes, deferredQuery, filters, graph]);
 
     const startIndex = Math.max(0, Math.floor(scrollTop / ITEM_HEIGHT) - OVERSCAN);
     const endIndex = Math.min(

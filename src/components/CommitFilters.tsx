@@ -9,7 +9,8 @@ interface CommitFiltersProps {
 }
 
 export function CommitFilters({ filters, onFiltersChange }: CommitFiltersProps) {
-    const { nodes, graph } = useGraphStore();
+    const nodes = useGraphStore((s) => s.nodes);
+    const graph = useGraphStore((s) => s.graph);
     const [showAuthorDropdown, setShowAuthorDropdown] = useState(false);
     const [showBranchDropdown, setShowBranchDropdown] = useState(false);
 
@@ -36,11 +37,15 @@ export function CommitFilters({ filters, onFiltersChange }: CommitFiltersProps) 
 
     const dateRange = useMemo(() => {
         if (nodes.length === 0) return { min: 0, max: 0 };
-        const times = nodes.map(n => n.commit.authoredAt).filter(Number.isFinite);
-        return {
-            min: Math.min(...times),
-            max: Math.max(...times),
-        };
+        let min = Infinity;
+        let max = -Infinity;
+        for (const n of nodes) {
+            const t = n.commit.authoredAt;
+            if (!Number.isFinite(t)) continue;
+            if (t < min) min = t;
+            if (t > max) max = t;
+        }
+        return Number.isFinite(min) ? { min, max } : { min: 0, max: 0 };
     }, [nodes]);
 
     const handleAuthorSelect = (author: string | null) => {

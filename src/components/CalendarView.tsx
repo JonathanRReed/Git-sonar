@@ -23,10 +23,11 @@ function formatRange(start: Date, end: Date) {
 }
 
 export function CalendarView() {
-  const { nodes, viewMode } = useGraphStore();
+  const nodes = useGraphStore((s) => s.nodes);
+  const viewMode = useGraphStore((s) => s.viewMode);
 
   const calendar = useMemo(() => {
-    if (nodes.length === 0) {
+    if (viewMode !== 'calendar' || nodes.length === 0) {
       return {
         weeks: [],
         maxCount: 0,
@@ -35,19 +36,30 @@ export function CalendarView() {
       };
     }
 
-    const times = nodes.map((node) => node.commit.authoredAt).filter(Number.isFinite);
-    const minTime = Math.min(...times);
-    const maxTime = Math.max(...times);
+    let minTime = Infinity;
+    let maxTime = -Infinity;
+    const dayCounts = new Map<number, number>();
+    for (const node of nodes) {
+      const t = node.commit.authoredAt;
+      if (!Number.isFinite(t)) continue;
+      if (t < minTime) minTime = t;
+      if (t > maxTime) maxTime = t;
+      const day = startOfDay(new Date(t)).getTime();
+      dayCounts.set(day, (dayCounts.get(day) ?? 0) + 1);
+    }
+
+    if (!Number.isFinite(minTime) || !Number.isFinite(maxTime)) {
+      return {
+        weeks: [],
+        maxCount: 0,
+        rangeLabel: '',
+        totalCommits: nodes.length,
+      };
+    }
 
     const start = startOfWeek(new Date(minTime));
     const end = startOfWeek(new Date(maxTime));
     end.setDate(end.getDate() + 7);
-
-    const dayCounts = new Map<number, number>();
-    for (const node of nodes) {
-      const day = startOfDay(new Date(node.commit.authoredAt)).getTime();
-      dayCounts.set(day, (dayCounts.get(day) ?? 0) + 1);
-    }
 
     const weeks: { date: Date; days: { date: Date; count: number }[] }[] = [];
     const cursor = new Date(start);
@@ -72,7 +84,7 @@ export function CalendarView() {
       rangeLabel: formatRange(start, new Date(maxTime)),
       totalCommits: nodes.length,
     };
-  }, [nodes]);
+  }, [viewMode, nodes]);
 
   if (viewMode !== 'calendar') return null;
 
