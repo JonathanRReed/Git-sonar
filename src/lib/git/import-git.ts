@@ -499,7 +499,7 @@ export async function parseBitbucketRepo(
             };
         }, until);
 
-        if (!existingGraph?.commits.size && commits.size && warning !== COVERAGE_INTERRUPTED_WARNING) {
+        if (!refs.size && commits.size && warning !== COVERAGE_INTERRUPTED_WARNING) {
             const branchesRes = await fetch(
                 `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/refs/branches?pagelen=100`,
                 { headers }
@@ -605,7 +605,7 @@ export async function parseGitLabRepo(
             };
         });
 
-        if (!existingGraph?.commits.size && commits.size && warning !== COVERAGE_INTERRUPTED_WARNING) {
+        if (!refs.size && commits.size && warning !== COVERAGE_INTERRUPTED_WARNING) {
             const branchesRes = await fetch(
                 `https://gitlab.com/api/v4/projects/${encodedProjectPath}/repository/branches?per_page=100`,
                 { headers }

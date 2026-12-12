@@ -463,6 +463,26 @@ describe('multi-provider history continuation and partial-failure contracts', ()
             expect(calls).toHaveLength(0);
         });
 
+        it('restores branch names when a second page succeeds on retry', async () => {
+            const { repo } = buildLinearRepo(150);
+            let failed = false;
+            stubProvider(provider, repo, {
+                failOnUrl(url) {
+                    if (failed || !url.includes('page=2')) return null;
+                    failed = true;
+                    return new Response('temporarily unavailable', { status: 503 });
+                },
+            });
+            const partial = await parseRepo(provider, { maxCommits: 200 });
+            expect(partial.commits.size).toBe(100);
+            expect(partial.coverageWarning).toContain('stopped');
+
+            const complete = await parseRepo(provider, { existingGraph: partial, maxCommits: 200 });
+            expect(complete.commits.size).toBe(150);
+            expect(complete.coverageWarning).toBeUndefined();
+            expect(complete.heads.get(repo.defaultBranch)).toBe(repo.head);
+        });
+
         it('preserves honest partial counts and warns when interrupted mid-continuation without retrying', async () => {
             const { repo, ids } = buildNestedMergeRepo();
             const calls = stubProvider(provider, repo, {
