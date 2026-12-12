@@ -465,9 +465,19 @@ describe('multi-provider history continuation and partial-failure contracts', ()
 
         it('restores branch names when a second page succeeds on retry', async () => {
             const { repo } = buildLinearRepo(150);
+            repo.defaultBranch = 'develop';
             let failed = false;
             stubProvider(provider, repo, {
                 failOnUrl(url) {
+                    if (url.includes('/branches')) {
+                        const branches = [['main', sha(5)], ['develop', repo.head]];
+                        if (provider === 'bitbucket') {
+                            return jsonResponse({ values: branches.map(([name, hash]) => ({ name, target: { hash } })) });
+                        }
+                        return jsonResponse(branches.map(([name, id]) => ({
+                            name, commit: provider === 'gitlab' ? { id } : { sha: id },
+                        })));
+                    }
                     if (failed || !url.includes('page=2')) return null;
                     failed = true;
                     return new Response('temporarily unavailable', { status: 503 });
@@ -481,6 +491,8 @@ describe('multi-provider history continuation and partial-failure contracts', ()
             expect(complete.commits.size).toBe(150);
             expect(complete.coverageWarning).toBeUndefined();
             expect(complete.heads.get(repo.defaultBranch)).toBe(repo.head);
+            expect(complete.defaultHead).toBe(repo.head);
+            expect(complete.commits.has(complete.defaultHead)).toBe(true);
         });
 
         it('preserves honest partial counts and warns when interrupted mid-continuation without retrying', async () => {

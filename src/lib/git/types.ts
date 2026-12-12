@@ -39,6 +39,8 @@ export interface RepoGraph {
     coverageWarning?: string;
     commits: Map<string, CommitNode>;
     heads: Map<string, string>;
+    /** The provider can tell us this name before the branch list arrives. */
+    defaultBranch?: string;
     defaultHead: string;
     /** Commits in topological order (parents before children) */
     topoOrder: string[];

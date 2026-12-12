@@ -206,6 +206,7 @@ function copyHistory(graph: RepoGraph | undefined) {
 }
 
 function inferDefaultBranch(graph: RepoGraph): string {
+    if (graph.defaultBranch) return graph.defaultBranch;
     for (const [name, sha] of graph.heads) {
         if (sha === graph.defaultHead) return name;
     }
