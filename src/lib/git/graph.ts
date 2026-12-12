@@ -312,13 +312,14 @@ export function buildRepoGraph(
         defaultHead = refs.get('master')!;
     } else if (refs.size > 0) {
         defaultHead = Array.from(refs.values())[0];
-    } else if (topoOrder.length > 0) {
-        defaultHead = topoOrder[topoOrder.length - 1];
     }
+    // The remote branch may have advanced while we were loading its history.
+    if (!commits.has(defaultHead)) defaultHead = topoOrder.at(-1) ?? '';
 
     return {
         commits,
         heads: refs,
+        defaultBranch,
         defaultHead,
         topoOrder,
         lanes,

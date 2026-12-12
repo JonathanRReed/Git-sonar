@@ -5,6 +5,7 @@ import type { RepoGraph } from '@lib/git/types';
 import { cleanSourceName, parseRepoInput, repoDisplayName } from '@lib/utils/repo-name';
 import { currentYear, githubLogin, profileYears } from '@lib/git/profile';
 import { debugError } from '@lib/utils/debug';
+import { canLoadMore } from '@lib/store/load-history';
 
 const DEFAULT_MAX_COMMITS = 1000;
 const SAMPLE_DEMO = 'showcase';
@@ -191,7 +192,7 @@ export function ImportPanel() {
 
         setAuthToken(token ?? null, rememberToken);
         setGraph(graph);
-        setRepoPath(url, provider, graph.commits.size >= DEFAULT_MAX_COMMITS);
+        setRepoPath(url, provider, canLoadMore(graph));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not fetch that repo.');
       }

@@ -14,7 +14,7 @@ import { renderPoster } from '@lib/art/poster-renderer';
 import { renderSceneToCanvas } from '@lib/art/render-canvas';
 import { TEMPLATE_LIST, getTemplateOrDefault } from '@lib/art/templates';
 import type { ControlKey, PosterTemplate } from '@lib/art/template';
-import { loadFonts } from '@lib/art/fonts';
+import { ensureFontsReady } from '@lib/art/fonts';
 import { POSTER_SIZES, type PosterSizeId, type Orientation } from '@lib/art/sizes';
 import type { PaletteMood } from '@lib/art/palette';
 import type { LayoutMode } from '@lib/art/layout';
@@ -218,7 +218,6 @@ export function PosterStudio() {
     const authenticated = useGraphStore((s) => Boolean(s.authToken));
     const settingsOnly = !currentDemo && (!repoPath || authenticated);
     const sourceName = useGraphStore((s) => s.currentSourceName);
-    const hasMoreCommits = useGraphStore((s) => s.hasMoreCommits);
     const moment = useGraphStore((s) => s.moment);
     const reducedMotion = useGraphStore((s) => s.reducedMotion);
     const update = useGraphStore((s) => s.updatePosterConfig);
@@ -271,10 +270,8 @@ export function PosterStudio() {
     // instead of fetching all 11 Google Font stylesheets on initial /app load.
     useEffect(() => {
         if (viewMode !== 'poster' || !graph) return;
-        loadFonts(activeTemplate.fonts);
         let cancelled = false;
-        const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
-        fonts?.ready.then(() => {
+        ensureFontsReady(activeTemplate.fonts).then(() => {
             if (!cancelled) setFontsReady((n) => n + 1);
         });
         return () => {
@@ -1111,8 +1108,8 @@ export function PosterStudio() {
                     </div>
                 </section>
 
-                {hasMoreCommits && (
-                    <p className="ps-note">Showing the latest 1,000 commits of this repo.</p>
+                {graph?.coverageWarning && (
+                    <p className="ps-note">{graph.commits.size.toLocaleString()} commits loaded. {graph.coverageWarning}</p>
                 )}
 
                 <button type="button" className="ps-reset" onClick={() => { remember(); resetPosterConfig(); }}>

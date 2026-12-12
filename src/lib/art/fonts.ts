@@ -2,9 +2,8 @@
  * Curated poster font set, bucketed by mood, plus export-safe loading.
  *
  * Typography is what separates "a poster" from "a screenshot of a graph". Each
- * template pins a title + supporting face. Fonts are loaded from Google Fonts /
- * Fontshare for the live preview; before ANY raster/PDF export we must await
- * `document.fonts.ready` (the #1 cause of exports falling back to system fonts).
+ * template specifies its own fonts. The live preview and raster exports wait
+ * for the matching Google Fonts stylesheets and font faces.
  *
  * For STANDALONE outputs (SVG/PDF opened on another machine) the page's faces
  * aren't available, so `embeddedFontFaceCss()` fetches the self-hosted TTFs
@@ -62,51 +61,40 @@ export function fontStack(key: string): string {
     return FONTS[key]?.stack ?? `system-ui, sans-serif`;
 }
 
-const loaded = new Set<string>();
+const stylesheets = new Map<string, Promise<void>>();
 
-/** Inject the stylesheet links for the given font keys (idempotent). */
-export function loadFonts(keys: string[]): void {
-    if (typeof document === 'undefined') return;
-    for (const key of keys) {
-        const def = FONTS[key];
-        if (!def?.href || loaded.has(def.href)) continue;
-        loaded.add(def.href);
+/** Share the in-flight request between the preview and the export. */
+function loadStylesheet(href: string): Promise<void> {
+    const loaded = stylesheets.get(href);
+    if (loaded) return loaded;
+    const pending = new Promise<void>((resolve) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = def.href;
+        link.href = href;
+        link.onload = () => resolve();
+        link.onerror = () => {
+            link.remove();
+            stylesheets.delete(href);
+            resolve(); // Keep the system fallback and allow a later retry.
+        };
         document.head.appendChild(link);
-    }
+    });
+    stylesheets.set(href, pending);
+    return pending;
 }
 
-/**
- * Ensure the given font families are actually rendered before exporting. Loads
- * any missing stylesheets, then resolves once the browser reports the faces
- * ready. Without this, canvas/SVG rasterization silently uses fallback fonts.
- */
+/** Wait for the active template's stylesheets and the weights used by its artwork. */
 export async function ensureFontsReady(keys: string[]): Promise<void> {
-    if (typeof document === 'undefined') return;
-    loadFonts(keys);
-    const fontsApi = (document as Document & { fonts?: FontFaceSet }).fonts;
-    if (!fontsApi) return;
-    // Explicitly request each weight so `ready` waits on them.
-    const requests: Promise<unknown>[] = [];
-    for (const key of keys) {
-        const def = FONTS[key];
-        if (!def) continue;
-        for (const w of def.weights) {
-            try {
-                requests.push(fontsApi.load(`${w} 16px '${def.family}'`));
-            } catch {
-                /* ignore individual face failures */
-            }
-        }
-    }
-    await Promise.allSettled(requests);
-    try {
-        await fontsApi.ready;
-    } catch {
-        /* ignore */
-    }
+    if (typeof document === 'undefined' || !document.fonts) return;
+    // The browser can report fonts.ready before the stylesheet registers its faces.
+    await Promise.all(keys.map(key => {
+        const href = FONTS[key]?.href;
+        return href ? loadStylesheet(href) : undefined;
+    }));
+    // A missing face can fall back without delaying the other fonts or an export.
+    await Promise.allSettled(fontFilesForKeys(keys).map(async ({ family, weight }) =>
+        document.fonts.load(`${weight} 16px '${family}'`)
+    ));
 }
 
 // ---- standalone-export font embedding -------------------------------------

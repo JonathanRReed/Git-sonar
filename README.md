@@ -37,7 +37,7 @@ Enter a GitHub username or profile URL and choose a year. Git Sonar uses [GitHub
 
 The first search returns up to 1,000 matches. Choose **Search older dates** to check smaller date ranges in up to 24 more requests. You can cancel and keep the results you already have. Rate limits, incomplete searches and days with more than 1,000 matches can leave gaps. The card marks partial results.
 
-For a project, open a GitHub, GitLab or Bitbucket repo, a local folder, or a zip. Choose Wrapped in the studio. The year picker lists years in the loaded history. The initial remote import stops at 1,000 commits. Use the cutoff date to load an earlier period. Wrapped counts all authors unless you choose a name. Different people can share a name, and one person can use several.
+For a project, open a GitHub, GitLab or Bitbucket repo, a local folder, or a zip. Choose Wrapped in the studio. The year picker lists years in the loaded history. The first remote import loads up to 1,000 commits. If more history is available, choose **Load more history** in Wrapped or History to load up to 5,000 commits. Use a cutoff date to review an earlier period. Wrapped counts all authors unless you choose a name. Different people can share a name, and one person can use several.
 
 Select a month to see its count. Days and streaks use UTC. The circle starts in January and runs clockwise. Each dot marks an active day. Its distance from the center grows with the logarithm of the commit count relative to the busiest day.
 

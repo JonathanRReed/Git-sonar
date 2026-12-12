@@ -134,6 +134,13 @@ describe('generateEdges', () => {
 });
 
 describe('buildRepoGraph', () => {
+    it('selects a loaded commit if the branch has advanced since the history was fetched', () => {
+        const commits = new Map([['a', createCommit('a', [])], ['b', createCommit('b', ['a'])]]);
+        const graph = buildRepoGraph(commits, new Map([['develop', 'newer']]), 'develop');
+        expect(graph.defaultHead).toBe('b');
+        expect(graph.heads.get('develop')).toBe('newer');
+    });
+
     it('builds complete graph with all properties', () => {
         const commits = new Map<string, CommitNode>();
         commits.set('a', createCommit('a', [], 1000, { branchHints: ['main'] }));
