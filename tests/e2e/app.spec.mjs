@@ -139,6 +139,42 @@ test.describe('Git Sonar app', () => {
         await expect(page.getByRole('listbox', { name: 'Commit list' })).toBeVisible();
     });
 
+    test('a late template font repaints the poster without another click', async ({ page, baseURL }) => {
+        let releaseStylesheet;
+        const pending = new Promise(resolve => { releaseStylesheet = resolve; });
+        const syne = new URL('/fonts/Syne-700.ttf', baseURL).href;
+        await page.route('https://fonts.googleapis.com/**', async route => {
+            if (!route.request().url().includes('family=Syne')) {
+                return route.fulfill({ contentType: 'text/css', body: '' });
+            }
+            await pending;
+            await route.fulfill({
+                contentType: 'text/css',
+                body: `@font-face { font-family: Syne; font-weight: 700; src: url("${syne}") format("truetype"); }`,
+            });
+        });
+        await page.addInitScript(() => {
+            window.posterPaints = [];
+            const paint = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (...args) {
+                if (this.canvas.matches('.ps-canvas') && this.font.includes('Syne')) {
+                    window.posterPaints.push([...document.fonts].some(face =>
+                        face.family.includes('Syne') && face.status === 'loaded'));
+                }
+                return paint.apply(this, args);
+            };
+        });
+        try {
+            await loadBranchingDemo(page);
+            await page.getByRole('button', { name: 'Poster', exact: true }).click();
+            await page.getByRole('button', { name: /Flow field/ }).click();
+            await expect.poll(() => page.evaluate(() => window.posterPaints.includes(false))).toBe(true);
+        } finally {
+            releaseStylesheet();
+        }
+        await expect.poll(() => page.evaluate(() => window.posterPaints.includes(true))).toBe(true);
+    });
+
     test('poster studio renders a preview and exports', async ({ page }) => {
         await loadBranchingDemo(page);
 

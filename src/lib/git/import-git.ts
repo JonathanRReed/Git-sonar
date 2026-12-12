@@ -92,26 +92,117 @@ function buildRefsBySha(refs: Map<string, string>): Map<string, string[]> {
     return map;
 }
 
-/** Find a missing ancestor SHA from an existing graph so pagination can resume without refetching loaded pages. */
-function findResumeSha(graph: RepoGraph): string | null {
-    const seen = new Set<string>();
-    let cursor: string | undefined = graph.defaultHead;
-    while (cursor && !seen.has(cursor)) {
-        seen.add(cursor);
-        const node = graph.commits.get(cursor);
-        if (!node) return cursor;
-        if (node.parents.length === 0) break;
-        cursor = node.parents[0];
+const COVERAGE_INTERRUPTED_WARNING = 'The provider stopped returning pages. Try importing again later.';
+const COVERAGE_LIMIT_WARNING = 'The import reached its limit. Older commits may be missing.';
+const PAGE_SIZE = 100;
+const MAX_HISTORY_REQUESTS = 1000;
+
+type HistoryPage = { nodes: CommitNode[]; next?: string | boolean };
+type ReadPage = (start: string | null, page: number, cursor?: string) => Promise<HistoryPage>;
+
+/** Each merge can leave several unloaded parents. A Set visits later additions
+ * in order and never retries a commit, even if two branches share it. */
+async function readHistory(
+    commits: Map<string, CommitNode>,
+    options: GitRepoImportOptions,
+    readPage: ReadPage,
+    clientCutoff?: number,
+): Promise<string | undefined> {
+    const { maxCommits = 1000, until, onProgress } = options;
+    const extending = commits.size > 0;
+    const targets = new Set<string | null>();
+    const skipped = new Set<string>();
+    const queueParents = (node: CommitNode) => {
+        for (const id of node.parents) {
+            if (!commits.has(id)) targets.add(id);
+        }
+    };
+    if (extending) {
+        for (const node of commits.values()) queueParents(node);
+    } else {
+        targets.add(null); // Start at the provider's default branch.
     }
-    // Fallback: scan oldest-first for any commit whose parent is missing from the loaded graph.
-    for (const id of graph.topoOrder) {
-        const node = graph.commits.get(id);
-        if (!node) continue;
-        for (const p of node.parents) {
-            if (!graph.commits.has(p)) return p;
+
+    const visited = new Set<string>();
+    let requests = 0;
+    let warning: string | undefined;
+    branches: for (const start of targets) {
+        if (start && (commits.has(start) || skipped.has(start))) continue;
+        let cursor: string | undefined;
+        for (let page = 1; ; page++) {
+            if (commits.size >= maxCommits || requests >= MAX_HISTORY_REQUESTS) {
+                warning = COVERAGE_LIMIT_WARNING;
+                break branches;
+            }
+            let result: HistoryPage;
+            try {
+                requests++;
+                result = await readPage(start, page, cursor);
+            } catch (error) {
+                if (!commits.size) throw error;
+                warning = COVERAGE_INTERRUPTED_WARNING;
+                break branches;
+            }
+
+            let progressed = false;
+            let reachedSharedHistory = false;
+            for (const node of result.nodes) {
+                if (commits.has(node.id)) {
+                    reachedSharedHistory = true;
+                    continue;
+                }
+                if (extending) queueParents(node);
+                // Bitbucket has no server-side date filter. Follow parents even
+                // when their child was committed after the selected date.
+                if (clientCutoff !== undefined && node.authoredAt > clientCutoff) {
+                    if (!skipped.has(node.id)) progressed = true;
+                    skipped.add(node.id);
+                    continue;
+                }
+                if (commits.size >= maxCommits) {
+                    warning = COVERAGE_LIMIT_WARNING;
+                    break;
+                }
+                commits.set(node.id, node);
+                progressed = true;
+            }
+            onProgress?.(commits.size, null);
+            if (warning) break branches;
+            if (!result.next || (extending && reachedSharedHistory)) break;
+            if (!progressed) {
+                warning = COVERAGE_INTERRUPTED_WARNING;
+                break branches;
+            }
+            if (typeof result.next === 'string') {
+                if (visited.has(result.next)) {
+                    warning = COVERAGE_INTERRUPTED_WARNING;
+                    break branches;
+                }
+                visited.add(result.next);
+                cursor = result.next;
+            }
+            if (commits.size >= maxCommits) {
+                if (cursor) warning = COVERAGE_LIMIT_WARNING;
+                break;
+            }
         }
     }
-    return null;
+    let missing = false;
+    for (const node of commits.values()) {
+        if (skipped.size) node.parents = node.parents.filter(id => !skipped.has(id));
+        if (node.parents.some(id => !commits.has(id))) missing = true;
+    }
+    if (warning) return warning;
+    if (missing && commits.size >= maxCommits) return COVERAGE_LIMIT_WARNING;
+    if (missing && !until) return COVERAGE_INTERRUPTED_WARNING;
+}
+
+function copyHistory(graph: RepoGraph | undefined) {
+    const commits = new Map<string, CommitNode>();
+    for (const [id, node] of graph?.commits ?? []) {
+        commits.set(id, { ...node, parents: [...node.parents] });
+    }
+    return commits;
 }
 
 function inferDefaultBranch(graph: RepoGraph): string {
@@ -161,36 +252,22 @@ export async function parseGitHubRepo(
     urlOrPath: string, 
     options: GitRepoImportOptions = {}
 ): Promise<RepoGraph> {
-    const { maxCommits = 1000, onProgress, authToken, until, existingGraph } = options;
+    const { authToken, until, existingGraph } = options;
     const untilParam = until ? `&until=${encodeURIComponent(new Date(until).toISOString())}` : '';
-    let newestSha: string | null = existingGraph?.defaultHead || null;
     const parsed = parseGitHubUrl(urlOrPath);
     if (!parsed) {
         throw new Error('Invalid GitHub URL. Use format: https://github.com/owner/repo or owner/repo');
     }
 
     const { owner, repo } = parsed;
-    const commits = new Map<string, CommitNode>();
-    const refs = new Map<string, string>();
+    const commits = copyHistory(existingGraph);
+    const refs = new Map(existingGraph?.heads);
 
     try {
         const headers = createGitHubHeaders(authToken);
         let defaultBranch = 'main';
-        let shaParam = '';
-
         if (existingGraph && existingGraph.commits.size > 0) {
-            for (const [id, commit] of existingGraph.commits) commits.set(id, commit);
-            for (const [name, sha] of existingGraph.heads) refs.set(name, sha);
             defaultBranch = inferDefaultBranch(existingGraph);
-            const resumeSha = findResumeSha(existingGraph);
-            if (!resumeSha || commits.size >= maxCommits) {
-                const graph = buildRepoGraph(commits, refs, defaultBranch);
-                if (commits.size >= maxCommits && resumeSha) {
-                    graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
-                }
-                return graph;
-            }
-            shaParam = `&sha=${encodeURIComponent(resumeSha)}`;
         } else {
             const repoInfoRes = await fetch(
                 `https://api.github.com/repos/${owner}/${repo}`,
@@ -243,84 +320,45 @@ export async function parseGitHubRepo(
         }
 
         const refsBySha = buildRefsBySha(refs);
-        let interrupted = false;
-        let page = 1;
-        const perPage = 100;
-        const remaining = maxCommits === Infinity ? Infinity : Math.max(0, maxCommits - commits.size);
-        const maxPages = remaining === Infinity ? 1000 : Math.ceil(remaining / perPage);
-
-        while (page <= maxPages && commits.size < maxCommits) {
-            const commitsRes = await fetch(
-                `https://api.github.com/repos/${owner}/${repo}/commits?per_page=${perPage}&page=${page}${shaParam}${untilParam}`,
+        const warning = await readHistory(commits, options, async (start, page) => {
+            const shaParam = start ? `&sha=${encodeURIComponent(start)}` : '';
+            const response = await fetch(
+                `https://api.github.com/repos/${owner}/${repo}/commits?per_page=${PAGE_SIZE}&page=${page}${shaParam}${untilParam}`,
                 { headers }
             );
-
-            if (!commitsRes.ok) {
-                if (page === 1 && commits.size === 0) {
-                    if (commitsRes.status === 401) {
-                        throw new Error('GitHub authentication failed. Check your access token.');
-                    }
-                    if (commitsRes.status === 403) {
-                        throw new Error('GitHub API rate limit exceeded or access denied. Try again later or provide a token.');
-                    }
-                    throw new Error(`Failed to fetch commits: ${commitsRes.statusText}`);
-                }
-                interrupted = true;
-                break;
-            }
-
-            const pageCommits = await commitsRes.json() as Array<{
+            if (response.status === 401) throw new Error('GitHub authentication failed. Check your access token.');
+            if (response.status === 403) throw new Error('GitHub API rate limit exceeded or access denied. Try again later or provide a token.');
+            if (!response.ok) throw new Error(`Failed to fetch commits: ${response.statusText}`);
+            const items = await response.json() as Array<{
                 sha: string;
-                commit: {
-                    author: { name: string; date: string };
-                    message: string;
-                };
+                commit: { author: { name: string; date: string }; message: string };
                 parents: Array<{ sha: string }>;
             }>;
-
-            if (pageCommits.length === 0) break;
-            if (page === 1 && !newestSha) newestSha = pageCommits[0].sha;
-
-            let addedOnPage = 0;
-            for (const commit of pageCommits) {
-                if (commits.has(commit.sha)) continue;
-                if (commits.size >= maxCommits) break;
-
-                const branchHints = refsBySha.get(commit.sha);
-
-                commits.set(commit.sha, {
-                    id: commit.sha,
-                    parents: commit.parents.map(p => p.sha),
-                    authorName: commit.commit.author.name,
-                    authoredAt: new Date(commit.commit.author.date).getTime(),
-                    messageSubject: commit.commit.message.split('\n')[0],
-                    branchHints: branchHints ? [...branchHints] : undefined,
-                });
-                addedOnPage++;
-            }
-
-            if (onProgress) {
-                onProgress(commits.size, null);
-            }
-
-            if (commits.size >= maxCommits) break;
-            if (pageCommits.length < perPage || (shaParam && addedOnPage === 0)) break;
-            page++;
-        }
+            return {
+                next: items.length === PAGE_SIZE,
+                nodes: items.map(({ sha, commit, parents }) => ({
+                    id: sha,
+                    parents: parents.map(p => p.sha),
+                    authorName: commit.author.name,
+                    authoredAt: new Date(commit.author.date).getTime(),
+                    messageSubject: commit.message.split('\n')[0],
+                    branchHints: refsBySha.get(sha)?.slice(),
+                })),
+            };
+        });
 
         if (commits.size === 0) {
             throw new Error(until ? 'No commits on or before that date. Pick a later day.' : 'No commits found in repository');
         }
 
         if (until) {
-            refsAsOf(refs, commits, defaultBranch, newestSha);
+            refsAsOf(refs, commits, defaultBranch, existingGraph?.defaultHead ?? commits.keys().next().value ?? null);
         } else if (authToken) {
             await addGitHubLineCounts(owner, repo, defaultBranch, authToken, commits);
         }
 
         const graph = buildRepoGraph(commits, refs, defaultBranch);
-        if (interrupted) graph.coverageWarning = 'The provider stopped returning pages. Try importing again later.';
-        else if (commits.size >= maxCommits) graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+        if (warning) graph.coverageWarning = warning;
         return graph;
     } catch (err) {
         if (err instanceof TypeError && err.message.includes('fetch')) {
@@ -397,37 +435,21 @@ export async function parseBitbucketRepo(
     urlOrPath: string,
     options: GitRepoImportOptions = {}
 ): Promise<RepoGraph> {
-    const { maxCommits = 1000, onProgress, authToken, until, existingGraph } = options;
+    const { authToken, until, existingGraph } = options;
     const parsed = parseBitbucketUrl(urlOrPath);
     if (!parsed) {
         throw new Error('Invalid Bitbucket URL. Use format: https://bitbucket.org/owner/repo or owner/repo');
     }
 
     const { owner, repo } = parsed;
-    const commits = new Map<string, CommitNode>();
-    const refs = new Map<string, string>();
+    const commits = copyHistory(existingGraph);
+    const refs = new Map(existingGraph?.heads);
     const headers = createBitbucketHeaders(authToken);
 
     try {
         let defaultBranch = 'main';
-        let newestHash: string | null = existingGraph?.defaultHead || null;
-        let nextUrl: string | null = `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/commits?pagelen=100`;
-        let skipBranchFetch = false;
-
         if (existingGraph && existingGraph.commits.size > 0) {
-            for (const [id, commit] of existingGraph.commits) commits.set(id, commit);
-            for (const [name, sha] of existingGraph.heads) refs.set(name, sha);
             defaultBranch = inferDefaultBranch(existingGraph);
-            skipBranchFetch = refs.size > 0;
-            const resumeSha = findResumeSha(existingGraph);
-            if (!resumeSha || commits.size >= maxCommits) {
-                const graph = buildRepoGraph(commits, refs, defaultBranch);
-                if (commits.size >= maxCommits && resumeSha) {
-                    graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
-                }
-                return graph;
-            }
-            nextUrl = `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/commits/${encodeURIComponent(resumeSha)}?pagelen=100`;
         } else {
             const repoInfoRes = await fetch(
                 `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}`,
@@ -448,52 +470,36 @@ export async function parseBitbucketRepo(
             defaultBranch = repoInfo.mainbranch?.name ?? 'main';
         }
 
-        // Fetch commits with pagination. Bitbucket can't be asked for history
-        // as of a date, so newer commits are skipped here and paging carries
-        // on until enough older ones turn up.
-        while (nextUrl && commits.size < maxCommits) {
-            const commitsRes = await fetch(nextUrl, { headers });
-            if (!commitsRes.ok) {
-                if (commits.size > 0) break;
-                if (commitsRes.status === 401 || commitsRes.status === 403) {
-                    throw new Error('Bitbucket authentication failed or access denied. Check your username/app password.');
-                }
-                throw new Error(`Failed to fetch commits: ${commitsRes.statusText}`);
+        const base = `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/commits`;
+        const warning = await readHistory(commits, options, async (start, _page, cursor) => {
+            const ref = start ? `/${encodeURIComponent(start)}` : '';
+            const url = cursor ?? `${base}${ref}?pagelen=100`;
+            if (new URL(url).origin !== 'https://api.bitbucket.org') throw new Error('Unexpected pagination URL.');
+            const response = await fetch(url, { headers });
+            if (response.status === 401 || response.status === 403) {
+                throw new Error('Bitbucket authentication failed or access denied. Check your username/app password.');
             }
-
-            const data = await commitsRes.json() as { values: Array<{
+            if (!response.ok) throw new Error(`Failed to fetch commits: ${response.statusText}`);
+            const data = await response.json() as { values: Array<{
                 hash: string;
                 date: string;
                 message: string;
                 parents: Array<{ hash: string }>;
                 author: { raw: string };
             }>; next?: string };
-
-            for (const commit of data.values) {
-                if (commits.has(commit.hash)) continue;
-                if (commits.size >= maxCommits) break;
-                const authoredAt = new Date(commit.date).getTime();
-                if (until && authoredAt > until) continue;
-                newestHash ??= commit.hash;
-
-                const authorName = commit.author.raw.split('<')[0].trim();
-                commits.set(commit.hash, {
+            return {
+                next: data.next === url ? false : data.next,
+                nodes: data.values.map(commit => ({
                     id: commit.hash,
                     parents: commit.parents.map(p => p.hash),
-                    authorName,
-                    authoredAt,
+                    authorName: commit.author.raw.split('<')[0].trim(),
+                    authoredAt: new Date(commit.date).getTime(),
                     messageSubject: commit.message.split('\n')[0],
-                });
-            }
+                })),
+            };
+        }, until);
 
-            if (onProgress) {
-                onProgress(commits.size, null);
-            }
-
-            nextUrl = data.next ?? null;
-        }
-
-        if (!skipBranchFetch) {
+        if (!existingGraph?.commits.size && commits.size && warning !== COVERAGE_INTERRUPTED_WARNING) {
             const branchesRes = await fetch(
                 `https://api.bitbucket.org/2.0/repositories/${owner}/${repo}/refs/branches?pagelen=100`,
                 { headers }
@@ -511,19 +517,10 @@ export async function parseBitbucketRepo(
             throw new Error(until ? 'No commits on or before that date. Pick a later day.' : 'No commits found in repository');
         }
 
-        if (until) {
-            // A parent can carry a later date than its child (rebases, clock
-            // skew); cut those links so nothing points outside the snapshot.
-            for (const [id, commit] of commits) {
-                if (commit.parents.some((p) => !commits.has(p))) {
-                    commits.set(id, { ...commit, parents: commit.parents.filter((p) => commits.has(p)) });
-                }
-            }
-            refsAsOf(refs, commits, defaultBranch, newestHash);
-        }
+        if (until) refsAsOf(refs, commits, defaultBranch, existingGraph?.defaultHead ?? commits.keys().next().value ?? null);
 
         const graph = buildRepoGraph(commits, refs, defaultBranch);
-        if (commits.size >= maxCommits) graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+        if (warning) graph.coverageWarning = warning;
         return graph;
     } catch (err) {
         if (err instanceof TypeError && err.message.includes('fetch')) {
@@ -534,43 +531,27 @@ export async function parseBitbucketRepo(
 }
 
 /**
- * Parse a ZIP file containing a .git directory.
+ * Import GitLab history, including repositories in nested groups.
  */
 export async function parseGitLabRepo(
     urlOrPath: string,
     options: GitRepoImportOptions = {}
 ): Promise<RepoGraph> {
-    const { maxCommits = 1000, onProgress, authToken, until, existingGraph } = options;
+    const { authToken, until, existingGraph } = options;
     const untilParam = until ? `&until=${encodeURIComponent(new Date(until).toISOString())}` : '';
-    let newestId: string | null = existingGraph?.defaultHead || null;
     const projectPath = parseGitLabProjectPath(urlOrPath);
     if (!projectPath) {
         throw new Error('Invalid GitLab URL. Use format: https://gitlab.com/group/repo, https://gitlab.com/group/subgroup/repo, or group/subgroup/repo');
     }
-    const commits = new Map<string, CommitNode>();
-    const refs = new Map<string, string>();
+    const commits = copyHistory(existingGraph);
+    const refs = new Map(existingGraph?.heads);
     const encodedProjectPath = encodeURIComponent(projectPath);
     const headers = createGitLabHeaders(authToken);
 
     try {
         let defaultBranch = 'main';
-        let page = 1;
-        const perPage = 100;
-        let skipBranchFetch = false;
-
         if (existingGraph && existingGraph.commits.size > 0) {
-            for (const [id, commit] of existingGraph.commits) commits.set(id, commit);
-            for (const [name, sha] of existingGraph.heads) refs.set(name, sha);
             defaultBranch = inferDefaultBranch(existingGraph);
-            skipBranchFetch = refs.size > 0;
-            if (!findResumeSha(existingGraph) || commits.size >= maxCommits) {
-                const graph = buildRepoGraph(commits, refs, defaultBranch);
-                if (commits.size >= maxCommits) {
-                    graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
-                }
-                return graph;
-            }
-            page = Math.floor(commits.size / perPage) + 1;
         } else {
             const repoInfoRes = await fetch(
                 `https://gitlab.com/api/v4/projects/${encodedProjectPath}`,
@@ -591,44 +572,27 @@ export async function parseGitLabRepo(
             defaultBranch = repoInfo.default_branch ?? 'main';
         }
 
-        let interrupted = false;
-        const maxPages = maxCommits === Infinity ? 1000 : Math.ceil(maxCommits / perPage);
-
-        while (page <= maxPages && commits.size < maxCommits) {
-            const commitsRes = await fetch(
-                `https://gitlab.com/api/v4/projects/${encodedProjectPath}/repository/commits?per_page=${perPage}&page=${page}&with_stats=true${untilParam}`,
+        const warning = await readHistory(commits, options, async (start, page) => {
+            const ref = start ? `&ref_name=${encodeURIComponent(start)}` : '';
+            const response = await fetch(
+                `https://gitlab.com/api/v4/projects/${encodedProjectPath}/repository/commits?per_page=${PAGE_SIZE}&page=${page}&with_stats=true${ref}${untilParam}`,
                 { headers }
             );
-
-            if (!commitsRes.ok) {
-                if (page === 1 && commits.size === 0) {
-                    if (commitsRes.status === 401 || commitsRes.status === 403) {
-                        throw new Error('GitLab authentication failed or access denied. Check your access token.');
-                    }
-                    throw new Error(`Failed to fetch commits: ${commitsRes.statusText}`);
-                }
-                interrupted = true;
-                break;
+            if (response.status === 401 || response.status === 403) {
+                throw new Error('GitLab authentication failed or access denied. Check your access token.');
             }
-
-            const pageCommits = await commitsRes.json() as Array<{
+            if (!response.ok) throw new Error(`Failed to fetch commits: ${response.statusText}`);
+            const items = await response.json() as Array<{
                 id: string;
-                title: string;
                 author_name: string;
-                author_email: string;
                 created_at: string;
                 parent_ids: string[];
                 message: string;
                 stats?: { additions?: number; deletions?: number };
             }>;
-
-            if (page === 1 && !newestId && pageCommits.length > 0) newestId = pageCommits[0].id;
-
-            for (const commit of pageCommits) {
-                if (commits.has(commit.id)) continue;
-                if (commits.size >= maxCommits) break;
-
-                commits.set(commit.id, {
+            return {
+                next: items.length === PAGE_SIZE,
+                nodes: items.map(commit => ({
                     id: commit.id,
                     parents: commit.parent_ids,
                     authorName: commit.author_name,
@@ -637,19 +601,11 @@ export async function parseGitLabRepo(
                     stats: commit.stats
                         ? { additions: commit.stats.additions ?? 0, deletions: commit.stats.deletions ?? 0 }
                         : undefined,
-                });
-            }
+                })),
+            };
+        });
 
-            if (onProgress) {
-                onProgress(commits.size, null);
-            }
-
-            if (commits.size >= maxCommits) break;
-            if (pageCommits.length < perPage) break;
-            page++;
-        }
-
-        if (!skipBranchFetch) {
+        if (!existingGraph?.commits.size && commits.size && warning !== COVERAGE_INTERRUPTED_WARNING) {
             const branchesRes = await fetch(
                 `https://gitlab.com/api/v4/projects/${encodedProjectPath}/repository/branches?per_page=100`,
                 { headers }
@@ -667,11 +623,10 @@ export async function parseGitLabRepo(
             throw new Error(until ? 'No commits on or before that date. Pick a later day.' : 'No commits found in repository');
         }
 
-        if (until) refsAsOf(refs, commits, defaultBranch, newestId);
+        if (until) refsAsOf(refs, commits, defaultBranch, existingGraph?.defaultHead ?? commits.keys().next().value ?? null);
 
         const graph = buildRepoGraph(commits, refs, defaultBranch);
-        if (interrupted) graph.coverageWarning = 'The provider stopped returning pages. Try importing again later.';
-        else if (commits.size >= maxCommits) graph.coverageWarning = 'The import reached its limit. Older commits may be missing.';
+        if (warning) graph.coverageWarning = warning;
         return graph;
     } catch (err) {
         if (err instanceof TypeError && err.message.includes('fetch')) {

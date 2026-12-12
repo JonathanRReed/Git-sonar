@@ -110,6 +110,39 @@ for (const [provider, domain] of [['github', 'api.github.com'], ['gitlab', 'gitl
     });
 }
 
+test('Wrapped resumes both sides of an interrupted merge and removes the partial label', async ({ page }) => {
+    const history = (n, parents) => ({
+        sha: sha(n), parents: parents.map(id => ({ sha: sha(id) })),
+        commit: { message: 'example', author: { name: 'Ada', date: '2024-01-01T00:00:00Z' } },
+    });
+    const resumed = [];
+    await page.route('https://api.github.com/**', route => {
+        const url = new URL(route.request().url());
+        if (url.pathname.endsWith('/branches')) {
+            return route.fulfill({ json: [{ name: 'main', commit: { sha: sha(102) } }] });
+        }
+        if (!url.pathname.endsWith('/commits')) return route.fulfill({ json: { default_branch: 'main' } });
+        const start = url.searchParams.get('sha');
+        if (start) {
+            resumed.push(start);
+            return route.fulfill({ json: [history(parseInt(start, 16), [])] });
+        }
+        if (url.searchParams.get('page') === '2') return route.fulfill({ status: 429 });
+        const records = Array.from({ length: 100 }, (_, i) => history(102 - i, i === 99 ? [2, 1] : [101 - i]));
+        return route.fulfill({ json: records });
+    });
+    await page.goto('/app?github=example-test/project&view=wrapped');
+    await expect(page.locator('.wrap__count')).toHaveText('100 commits');
+    await expect(page.locator('.wrap__warning')).toContainText('Partial history');
+    expect((await download(page, 'Save SVG')).bytes.toString()).toContain('Partial');
+    page.once('dialog', dialog => dialog.accept());
+    await button(page.locator('.wrap'), 'Load more history').click({ timeout: 4000 });
+    await expect(page.locator('.wrap__count')).toHaveText('102 commits');
+    expect(resumed.sort()).toEqual([sha(1), sha(2)]);
+    await expect(page.locator('.wrap__warning')).toHaveCount(0);
+    expect((await download(page, 'Save SVG')).bytes.toString()).not.toContain('Partial');
+});
+
 test('a local zip produces a review without sending or exporting repo identifiers', async ({ page }) => {
     const body = 'tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor Ada <user@example.org> 1700000000 +0000\ncommitter Ada <user@example.org> 1700000000 +0000\n\nhidden-subject\n';
     const raw = strToU8(`commit ${body.length}\0${body}`);

@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useRef, useState, type ReactNode } from 'react';
 import { useGraphStore } from '@lib/store/graph-store';
+import { loadMoreHistory, MAX_HISTORY_COMMITS } from '@lib/store/load-history';
 import type { ExportSize } from '@lib/export/svg-generator';
 import { THEMES } from '@lib/themes';
 import type { BackgroundStyle } from '@lib/git/types';
@@ -36,8 +37,6 @@ const SHORTCUT_CATEGORIES = [
         ],
     },
 ];
-
-const MAX_POSTER_COMMITS = 5000;
 
 const EXPORT_LAYOUTS = {
     inspect: {
@@ -132,10 +131,7 @@ export function ControlsOverlay() {
     const currentRepoPath = useGraphStore((s) => s.currentRepoPath);
     const currentRepoProvider = useGraphStore((s) => s.currentRepoProvider);
     const authToken = useGraphStore((s) => s.authToken);
-    const setLoading = useGraphStore((s) => s.setLoading);
     const setError = useGraphStore((s) => s.setError);
-    const setGraph = useGraphStore((s) => s.setGraph);
-    const setRepoPath = useGraphStore((s) => s.setRepoPath);
     const posterTitle = useGraphStore((s) => s.posterTitle);
     const showTimeline = useGraphStore((s) => s.showTimeline);
     const showHeatmap = useGraphStore((s) => s.showHeatmap);
@@ -333,40 +329,6 @@ export function ControlsOverlay() {
         }
     }, [graph, nodes, edges, exportDPI, exportSize, bleedEnabled, cropMarksEnabled, safeAreaEnabled, backgroundStyle, theme.colors, posterTitle, showTimeline, layoutMode, exportLayout, reportExportStatus, setError]);
 
-    const handleLoadAllCommits = useCallback(async () => {
-        if (!currentRepoPath || !currentRepoProvider) return;
-
-        const confirmed = window.confirm(
-            `Load up to ${MAX_POSTER_COMMITS.toLocaleString()} commits? Large repositories may slow down your browser.`
-        );
-        if (!confirmed) return;
-
-        setLoading(true);
-        setError(null);
-        try {
-            const imports = await import('@lib/git/import-git');
-            let nextGraph;
-            // Extend the existing graph incrementally instead of refetching loaded pages.
-            const options = {
-                maxCommits: MAX_POSTER_COMMITS,
-                authToken: authToken ?? undefined,
-                until: useGraphStore.getState().moment?.untilMs,
-                existingGraph: graph ?? undefined,
-            };
-            if (currentRepoProvider === 'gitlab') {
-                nextGraph = await imports.parseGitLabRepo(currentRepoPath, options);
-            } else if (currentRepoProvider === 'bitbucket') {
-                nextGraph = await imports.parseBitbucketRepo(currentRepoPath, options);
-            } else {
-                nextGraph = await imports.parseGitHubRepo(currentRepoPath, options);
-            }
-            setGraph(nextGraph);
-            setRepoPath(currentRepoPath, currentRepoProvider, nextGraph.commits.size >= MAX_POSTER_COMMITS);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to load commits');
-        }
-    }, [currentRepoPath, currentRepoProvider, authToken, graph, setLoading, setError, setGraph, setRepoPath]);
-
     const handleShareLink = useCallback(async () => {
         const state: ShareableState = {};
 
@@ -530,8 +492,8 @@ export function ControlsOverlay() {
                         <button
                             type="button"
                             className="control-btn control-btn--labeled"
-                            onClick={handleLoadAllCommits}
-                            title={`Load up to ${MAX_POSTER_COMMITS.toLocaleString()} commits`}
+                            onClick={loadMoreHistory}
+                            title={`Load up to ${MAX_HISTORY_COMMITS.toLocaleString()} commits`}
                         >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                                 <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />

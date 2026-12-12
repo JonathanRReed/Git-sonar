@@ -12,6 +12,7 @@ import {
 } from '@lib/git/profile';
 import type { RepoGraph } from '@lib/git/types';
 import { useGraphStore, type Profile } from '@lib/store/graph-store';
+import { loadMoreHistory } from '@lib/store/load-history';
 
 const providers = { github: 'GitHub repo', gitlab: 'GitLab repo', bitbucket: 'Bitbucket repo' } as const;
 
@@ -143,6 +144,7 @@ export function Wrapped() {
 function Review({ graph, profile }: { graph: RepoGraph | null; profile: Profile | null }) {
     const demo = useGraphStore(s => s.currentDemo);
     const provider = useGraphStore(s => s.currentRepoProvider);
+    const hasMore = useGraphStore(s => s.hasMoreCommits);
     const cutoff = useGraphStore(s => s.moment);
     const [ink, setInk] = useState<YearInk>('Eclipse');
     const [art, setArt] = useState(false);
@@ -282,6 +284,7 @@ function Review({ graph, profile }: { graph: RepoGraph | null; profile: Profile 
                 : <p>{source} · {repoIndex.validCount.toLocaleString()} {repoIndex.validCount === 1 ? 'commit' : 'commits'} loaded{cutoff ? ` through ${cutoff.date}` : ''}. {author ? 'Filtered by author name. Names can overlap.' : 'Includes all authors.'}</p>}
             {warning && <p className="wrap__warning">
                 Partial history. {warning}{' '}
+                {graph && provider && hasMore && <button type="button" onClick={loadMoreHistory}>Load more history</button>}
                 {extendable && !extending && <button type="button" onClick={handleExtend}>Search older dates (up to {EXTENDED_PROFILE_REQUEST_BUDGET} extra requests)</button>}
                 {extending && <>
                     <span>Searching older dates ({extendProgress?.requests ?? 0}/{extendProgress?.maxRequests ?? EXTENDED_PROFILE_REQUEST_BUDGET})...</span>{' '}

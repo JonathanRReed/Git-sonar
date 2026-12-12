@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { formatMomentDate, makeMoment, useGraphStore, type LayoutMode, type ViewMode } from '@lib/store/graph-store';
 import { THEME_IDS, type ThemeId } from '@lib/themes';
 import { repoDisplayName } from '@lib/utils/repo-name';
+import { canLoadMore } from '@lib/store/load-history';
 
 const DEFAULT_MAX_COMMITS = 1000;
 const LAYOUT_MODES: LayoutMode[] = ['vertical', 'horizontal', 'radial'];
@@ -193,7 +194,7 @@ async function handleQueryImport() {
                 : await imports.parseGitHubRepo(repoPath, options);
 
         state.setGraph(graph);
-        state.setRepoPath(repoPath, provider, graph.commits.size >= DEFAULT_MAX_COMMITS);
+        state.setRepoPath(repoPath, provider, canLoadMore(graph));
 
         if (!commitParam) return;
 
