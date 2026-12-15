@@ -16,7 +16,7 @@ import { BRAND } from "@lib/brand";
 				<span class="site-floor__sound-off">Sounds off</span>
 			</button>
 		</div>
-		<p>A love letter to code, by {BRAND.author}. Free &amp; open source.</p>
+		<p>A love letter to code. <a href={BRAND.authorUrl} rel="author">Built by {BRAND.author}</a>. Free &amp; open source.</p>
 	</div>
 </footer>
 
@@ -64,6 +64,12 @@ import { BRAND } from "@lib/brand";
 		text-decoration: underline;
 		text-decoration-color: rgba(241, 240, 236, 0.4);
 		text-underline-offset: 0.25em;
+	}
+
+	.site-floor p a {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	.site-floor__links a:hover,

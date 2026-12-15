@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { BRAND } from '../src/lib/brand';
 
 const repoRoot = process.cwd();
 
@@ -24,6 +25,12 @@ test('home page JSON-LD keeps valid SoftwareApplication markup without FAQ or fa
 	expect(data['@context']).toBe('https://schema.org');
 	expect(data['@type']).toBe('SoftwareApplication');
 	expect(data.name).toBe('Git Sonar');
+	expect(data.author).toEqual({
+		'@type': 'Person',
+		'@id': BRAND.authorId,
+		name: BRAND.author,
+		url: BRAND.authorUrl,
+	});
 	expect(data.offers).toEqual({ '@type': 'Offer', price: '0', priceCurrency: 'USD' });
 	expect(html).not.toContain('"@type": "FAQPage"');
 	expect('aggregateRating' in data).toBe(false);

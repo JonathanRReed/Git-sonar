@@ -12,7 +12,9 @@ export const BRAND = {
         'Turn a Git commit history into a poster you can print and frame. Runs right in your browser, so your code never gets uploaded.',
     siteUrl: 'https://gitsonar.jonathanrreed.com',
     repoUrl: 'https://github.com/JonathanRReed/Git-sonar',
-    author: 'Jonathan Reed',
+    author: 'Jonathan R. Reed',
+    authorUrl: 'https://jonathanrreed.com/',
+    authorId: 'https://jonathanrreed.com/about/#person',
 } as const;
 
 /** The credit line printed on posters: the site's address, as a poster would set it. */

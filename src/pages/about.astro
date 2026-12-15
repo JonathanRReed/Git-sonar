@@ -10,12 +10,12 @@ const profileImageUrl = import.meta.env.PUBLIC_PROFILE_IMAGE_URL ?? defaultProfi
 const structuredData = JSON.stringify({
 	"@context": "https://schema.org",
 	"@type": "Person",
+	"@id": BRAND.authorId,
 	name: BRAND.author,
-	url: `${BRAND.siteUrl}/about`,
+	url: BRAND.authorUrl,
 	image: profileImageUrl,
 	jobTitle: "Software developer",
 	knowsAbout: ["Developer tools", "Generative art", "Local-first software", "Frontend product design"],
-	worksFor: { "@type": "Organization", name: BRAND.name },
 });
 
 const notes = [
@@ -49,18 +49,18 @@ const notes = [
 				<SiteNav current="about" />
 				<div class="about__grid">
 					<div class="about__text">
-						<h1 id="about-title">Hi, I'm Jonathan Reed.</h1>
+						<h1 id="about-title">Hi, I'm {BRAND.author}.</h1>
 						<p>I built {BRAND.name} to turn a Git repo's commit history into a poster you can print and frame. It runs entirely in your browser, so your code never gets uploaded.</p>
 					</div>
 
 					<figure class="about__portrait">
 						<div class="g-frame g-frame--oak">
 							<div class="g-mat">
-								<img src={profileImageUrl} alt="Portrait of Jonathan Reed" width="720" height="720" loading="eager" />
+								<img src={profileImageUrl} alt={`Portrait of ${BRAND.author}`} width="720" height="720" loading="eager" />
 							</div>
 						</div>
 						<figcaption class="g-label">
-							<b>Jonathan Reed</b>
+							<b><a href={BRAND.authorUrl} rel="author">{BRAND.author}</a></b>
 							<i>Software developer</i>
 							Built {BRAND.name}
 						</figcaption>
@@ -142,6 +142,12 @@ const notes = [
 
 			.about__portrait .g-label {
 				margin-top: 1.4rem;
+			}
+
+			.about__portrait a {
+				color: inherit;
+				text-decoration: underline;
+				text-underline-offset: 0.2em;
 			}
 
 			.notes {
