@@ -37,7 +37,6 @@ jobs:
       - run: bun run build
 
   full-browser:
-    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -51,5 +50,7 @@ jobs:
       - run: bun run test:coverage
       - name: Generate poster assets and export fonts
         run: bun run prebuild
-      - run: bunx playwright install --with-deps
+      # The tests use Chromium only. The runner image ships Chrome, so its system
+      # libraries are there already; --with-deps would wait on the Ubuntu mirror.
+      - run: bunx playwright install chromium
       - run: bun run test:e2e
