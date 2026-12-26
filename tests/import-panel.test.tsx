@@ -85,6 +85,26 @@ afterEach(() => {
 });
 
 describe('ImportPanel', () => {
+    it('keeps the last dropped graph when the first file finishes late', async () => {
+        const { container } = render(<ImportPanel />);
+        const desk = container.querySelector('.desk')!;
+        const contents = (sha: string) => JSON.stringify({
+            name: sha, commits: [{ sha, parents: [], author: 'A', date: '2026-01-01', subject: sha }],
+        });
+        let finish!: (json: string) => void;
+        const slow = new Promise<string>((resolve) => { finish = resolve; });
+        const drop = (name: string, text: () => Promise<string>) =>
+            fireEvent.drop(desk, { dataTransfer: { files: [{ name, text }] } });
+
+        drop('first.json', () => slow);
+        drop('second.json', async () => contents('second'));
+        await waitFor(() => expect(useGraphStore.getState().currentSourceName).toBe('second'));
+        await act(async () => { finish(contents('first')); });
+
+        expect(useGraphStore.getState().graph?.topoOrder).toEqual(['second']);
+        expect(useGraphStore.getState().currentSourceName).toBe('second');
+    });
+
     it('gives repository and archive inputs persistent accessible names', () => {
         render(<ImportPanel />);
 

@@ -117,6 +117,7 @@ export function ImportPanel() {
   // While a local file is being read there is no commit count to report, so the
   // frame fills on a timer instead.
   const [pulse, setPulse] = useState(0);
+  const fileRequest = useRef(0);
   const zipInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -214,6 +215,7 @@ export function ImportPanel() {
 
   const handleFile = useCallback(
     async (file: File) => {
+      const request = ++fileRequest.current;
       const name = cleanSourceName(file.name);
       setLoading(true);
       setError(null);
@@ -222,16 +224,21 @@ export function ImportPanel() {
       try {
         if (file.name.endsWith('.zip')) {
           const { parseGitZip } = await import('@lib/git/import-git');
-          setGraph(asOfMoment(await parseGitZip(file)));
+          const graph = await parseGitZip(file);
+          if (request !== fileRequest.current) return;
+          setGraph(asOfMoment(graph));
           setSourceName(name);
         } else if (file.name.endsWith('.json')) {
           const { importFromFile } = await import('@lib/git/import-local');
-          setGraph(asOfMoment(await importFromFile(file)));
+          const graph = await importFromFile(file);
+          if (request !== fileRequest.current) return;
+          setGraph(asOfMoment(graph));
           setSourceName(name);
         } else {
           setError('That file is not a .zip. Zip the .git folder, or open the project folder instead.');
         }
       } catch (err) {
+        if (request !== fileRequest.current) return;
         debugError('handleFile', err);
         setError(err instanceof Error ? err.message : 'Could not read that file.');
       }
